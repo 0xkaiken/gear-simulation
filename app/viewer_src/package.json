@@ -1,0 +1,1 @@
+{"name":"ring-viewer","private":true,"scripts":{"build":"esbuild main.js --bundle --minify --format=iife --target=es2022 --outfile=../viewer/viewer.js --legal-comments=inline"},"dependencies":{"three":"0.188.0"},"devDependencies":{"esbuild":"*"}}

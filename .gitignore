@@ -1,0 +1,36 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+node_modules/
+
+# Results
+test_report.txt
+results/
+results_ring/
+runs/*
+!runs/demo-internal/
+!runs/demo-skip/
+
+# Real rings, recipes and measurements stay on your own computer
+/case.json
+rings/
+calibration*.json
+calibration.log
+calibration_runs/
+
+# Designs you save in the tool; the shipped presets are already tracked
+presets/*
+
+# Files the 3D view makes while running
+app/viewer/data/
+
+# Drawings
+drawing.*
+*.dwg
+*.dxf
+*.step
+*.stp

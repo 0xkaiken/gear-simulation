@@ -1,0 +1,8 @@
+# Interface and reports. The solver's own packages are in pyproject.toml.
+streamlit>=1.50
+altair>=5
+pandas>=2.2
+reportlab>=4
+openpyxl>=3.1
+pypdfium2>=4.30
+pillow>=10

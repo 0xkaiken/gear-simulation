@@ -1,0 +1,19 @@
+[runner]
+magicEnabled = false
+[server]
+address = "localhost"
+headless = false
+showEmailPrompt = false
+[browser]
+gatherUsageStats = false
+[client]
+toolbarMode = "minimal"
+[theme]
+base = "light"
+primaryColor = "#1f5f8b"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f4f7"
+textColor = "#1a2129"
+borderColor = "#d5dce3"
+baseRadius = "6px"
+showWidgetBorder = true

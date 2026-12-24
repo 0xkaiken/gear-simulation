@@ -1,0 +1,997 @@
+{
+ "_about": "Every value carries a source key and a status. published: taken from the cited source for this grade. estimated: calculated with a cited formula. unverified: borrowed from another steel or assumed, so check it before use. Sources were read through an automatic text summary, not the original PDF.",
+ "sources": {
+  "Montalvo2013": {
+   "cite": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf"
+  },
+  "LucefinCrMo": {
+   "cite": "Lucefin Group, 42CrMo4 technical card (EN 10083-3)",
+   "url": "https://www.lucefin.com/wp-content/files_mf/0542crmo4.pdf"
+  },
+  "LucefinC45": {
+   "cite": "Lucefin Group, C45E technical card (EN 10083-2)",
+   "url": "https://lucefin.com/eeloavys/2025/01/ENG-C45E.pdf"
+  },
+  "ASM4130": {
+   "cite": "ASM/MatWeb data sheet, AISI 4130",
+   "url": "https://asm.matweb.com/search/SpecificMaterial.asp?bassnum=m4130r"
+  },
+  "Areitio2020": {
+   "cite": "Areitioaurtena et al. (2020), Procedia CIRP 87, 545-550. 42CrMo4 magnetization fit",
+   "url": "https://doi.org/10.1016/j.procir.2020.02.034"
+  },
+  "Frerichs2021": {
+   "cite": "Frerichs, Lu, Luebben, Radel (2021), Metals 11, 465 (constants after Miokovic). AISI 4140 Q+T",
+   "url": "https://doi.org/10.3390/met11030465"
+  },
+  "Stephan2026": {
+   "cite": "Stephan, Reich, Kessler (2026), HTM 81(1), 3-21. Measured 42CrMo4 ring composition",
+   "url": "https://doi.org/10.1515/htm-2026-0003"
+  },
+  "Muehl2020": {
+   "cite": "Muehl et al. (2020), Materials and Design 195, 108964. AISI 4140 Q+T, 275 HV",
+   "url": "https://publikationen.bibliothek.kit.edu/1000125377"
+  },
+  "vanBohemen2012": {
+   "cite": "van Bohemen (2012) Ms formula, as listed in Kunert, Overview of Ms Equations",
+   "url": "https://www.eah-jena.de/fileadmin/user_upload/eah-jena.de/fachbereich/scitec/SciTec-Personen/Kunert_Maik/Overview_of_Ms_Equations.pdf"
+  },
+  "KM1959": {
+   "cite": "Koistinen and Marburger (1959), Acta Metall. 7, 59-60. Constant 0.011 per K",
+   "url": "https://doi.org/10.1016/0001-6160(59)90170-1"
+  },
+  "Collins2023": {
+   "cite": "Collins et al. (2023), Metals 13, 1168. Li-type transformation times and Ae1, Ae3, Bs formulas",
+   "url": "https://doi.org/10.3390/met13071168"
+  },
+  "Maynier": {
+   "cite": "Maynier hardness formulas as printed in MATEC Web Conf. (IDDRG 2025) 01003",
+   "url": "https://www.matec-conferences.org/articles/matecconf/pdf/2025/02/matecconf_iddrg2025_01003.pdf"
+  },
+  "Wang2013": {
+   "cite": "Wang, Qian, Guo, Pan (2013), Adv. Mech. Eng., 762890. AISI 4140 grain growth, furnace heating",
+   "url": "https://doi.org/10.1155/2013/762890"
+  },
+  "EC3": {
+   "cite": "EN 1993-1-2, 3.4.1.3, conductivity of carbon steel",
+   "url": "https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.2.2005.pdf"
+  },
+  "GB699": {
+   "cite": "GB/T 699-2015 limits for 50Mn, as listed by caishuku.com",
+   "url": "https://www.caishuku.com/material/detail.php?mid=azhlNWIxMzM3NA%3D%3D"
+  },
+  "thesisC45": {
+   "cite": "FEM Simulations of Induction Hardening Process (C45), diva2:831823",
+   "url": "https://www.diva-portal.org/smash/get/diva2:831823/FULLTEXT01.pdf"
+  },
+  "assumed": {
+   "cite": "Assumed by the developer. No source.",
+   "url": ""
+  },
+  "Goni2024": {
+   "cite": "Goñi et al. (2024), Processes 12, 2783. 42CrMo4 yield strength from hardness, transformation plasticity 4.2e-5 per MPa",
+   "url": "https://doi.org/10.3390/pr12122783"
+  },
+  "Li2025": {
+   "cite": "Li, Xu, Wang, Liu, Xu (2025), Metals 15, 450. AISI 4140 quenching, Table 2; transformation plasticity 7e-5 per MPa",
+   "url": "https://doi.org/10.3390/met15040450"
+  },
+  "Behrens2019": {
+   "cite": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480"
+  },
+  "Dollhofer2026": {
+   "cite": "Dollhofer, Schüßler, Dietrich, Schulze (2026), J. Mater. Res. Technol. 44, 2181-2198. AISI 4140 austenite strength and tempering hardness",
+   "url": "https://publikationen.bibliothek.kit.edu/1000196264/188408264"
+  }
+ },
+ "materials": {
+  "42CrMo4 Q+T": {
+   "composition": {
+    "value": {
+     "C": 0.42,
+     "Si": 0.32,
+     "Mn": 0.82,
+     "Cr": 1.14,
+     "Mo": 0.25,
+     "Ni": 0.0,
+     "V": 0.0
+    },
+    "source": "Stephan2026",
+    "status": "published"
+   },
+   "base_hardness": {
+    "value": 275,
+    "unit": "HV",
+    "source": "Muehl2020",
+    "status": "published"
+   },
+   "Ac1": {
+    "value": 745,
+    "unit": "C",
+    "source": "LucefinCrMo",
+    "status": "published"
+   },
+   "Ac3": {
+    "value": 790,
+    "unit": "C",
+    "source": "LucefinCrMo",
+    "status": "published"
+   },
+   "k_ferritic": {
+    "value": {
+     "poly": [
+      43.275917,
+      -0.000978,
+      -2.4e-05
+     ]
+    },
+    "unit": "W/mK",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "k_austenite": {
+    "value": {
+     "poly": [
+      20.21162,
+      0.008148
+     ]
+    },
+    "unit": "W/mK",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "cp": {
+    "value": "montalvo",
+    "unit": "J/kgK",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "density": {
+    "value": 7820.7,
+    "unit": "kg/m3",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "latent_austenite": {
+    "value": 652000000.0,
+    "unit": "J/m3",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "latent_diffusional": {
+    "value": 652000000.0,
+    "unit": "J/m3",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "latent_martensite": {
+    "value": 326000000.0,
+    "unit": "J/m3",
+    "source": "Montalvo2013",
+    "status": "published"
+   },
+   "resistivity": {
+    "value": {
+     "T": [
+      20,
+      100,
+      200,
+      300,
+      400,
+      500,
+      600,
+      800,
+      1000,
+      1200
+     ],
+     "v": [
+      2.31e-07,
+      2.84e-07,
+      3.58e-07,
+      4.48e-07,
+      5.52e-07,
+      6.71e-07,
+      8.06e-07,
+      1.103e-06,
+      1.171e-06,
+      1.222e-06
+     ]
+    },
+    "unit": "ohm m",
+    "source": "LucefinCrMo",
+    "status": "unverified",
+    "note": "Published for 42CrMo4 up to 600 C. The 800 to 1200 C values are for AISI 4130 (ASM4130)."
+   },
+   "magnetic": {
+    "value": {
+     "Bs": 1.32,
+     "mu0r": 1860,
+     "C": 33.6,
+     "Tc": 783
+    },
+    "unit": "T, -, C, C",
+    "source": "Areitio2020",
+    "status": "published"
+   },
+   "austenitization": {
+    "value": {
+     "C": 2.84e+20,
+     "n": 1.525,
+     "dH_eV": 4.225
+    },
+    "unit": "1/s, -, eV",
+    "source": "Frerichs2021",
+    "status": "published",
+    "note": "For 30 HRC start condition. Use 4.055 eV for 47 HRC."
+   },
+   "Ms": {
+    "value": "formula",
+    "unit": "C",
+    "source": "vanBohemen2012",
+    "status": "estimated"
+   },
+   "phase_density": {
+    "value": {
+     "O": 7820.7,
+     "A": 8037.0,
+     "F": 7825.0,
+     "P": 7825.0,
+     "B": 7782.0,
+     "M": 7783.0
+    },
+    "unit": "kg/m3 at 20 C",
+    "source": "Montalvo2013",
+    "status": "published",
+    "note": "O is the structure before hardening. The differences set the transformation strain."
+   },
+   "phase_expansion": {
+    "value": {
+     "O": 1.45e-05,
+     "A": 2.33e-05,
+     "F": 1.45e-05,
+     "P": 1.45e-05,
+     "B": 1.45e-05,
+     "M": 1.45e-05
+    },
+    "unit": "1/K",
+    "source": "Montalvo2013",
+    "status": "published",
+    "note": "Constant with temperature. Lucefin lists 11.5 near room temperature and 14.4 up to 600 C."
+   },
+   "youngs_ferritic": {
+    "value": {
+     "T": [
+      0,
+      100,
+      200,
+      300,
+      400,
+      500,
+      600,
+      950
+     ],
+     "v": [
+      213000000000.0,
+      207000000000.0,
+      199000000000.0,
+      192000000000.0,
+      184000000000.0,
+      175000000000.0,
+      164000000000.0,
+      104000000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "LucefinCrMo",
+    "status": "unverified",
+    "note": "Published for 42CrMo4 up to 600 C. The 950 C value is for 100Cr6 (Behrens2019)."
+   },
+   "youngs_austenite": {
+    "value": {
+     "T": [
+      25,
+      300,
+      950
+     ],
+     "v": [
+      201000000000.0,
+      168000000000.0,
+      117000000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "100Cr6."
+   },
+   "poisson_ferritic": {
+    "value": {
+     "T": [
+      25,
+      950
+     ],
+     "v": [
+      0.29,
+      0.32
+     ]
+    },
+    "unit": "-",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "100Cr6."
+   },
+   "poisson_austenite": {
+    "value": {
+     "T": [
+      25,
+      950
+     ],
+     "v": [
+      0.29,
+      0.344
+     ]
+    },
+    "unit": "-",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "100Cr6."
+   },
+   "yield_from_hardness": {
+    "value": {
+     "slope": 2.88,
+     "offset": -90.7
+    },
+    "unit": "MPa per HV, MPa",
+    "source": "Goni2024",
+    "status": "published",
+    "note": "Room-temperature yield strength of the start structure and of martensite."
+   },
+   "yield_factor_ferritic": {
+    "value": {
+     "T": [
+      0,
+      300,
+      600,
+      900
+     ],
+     "v": [
+      1.0,
+      0.75,
+      0.318,
+      0.068
+     ]
+    },
+    "unit": "share of room-temperature value",
+    "source": "Li2025",
+    "status": "unverified",
+    "note": "Bainite column, read from a damaged text copy of the table."
+   },
+   "yield_factor_martensite": {
+    "value": {
+     "T": [
+      0,
+      300,
+      600,
+      900
+     ],
+     "v": [
+      1.0,
+      0.925,
+      0.7875,
+      0.02
+     ]
+    },
+    "unit": "share of room-temperature value",
+    "source": "Li2025",
+    "status": "unverified",
+    "note": "Read from a damaged text copy of the table. The 900 C value follows Behrens2019."
+   },
+   "yield_austenite": {
+    "value": {
+     "T": [
+      25,
+      200,
+      400,
+      600,
+      800,
+      900,
+      1000
+     ],
+     "v": [
+      311000000.0,
+      226000000.0,
+      189000000.0,
+      172000000.0,
+      131000000.0,
+      87000000.0,
+      21000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Dollhofer2026",
+    "status": "estimated",
+    "note": "Published formula with this composition and 10 um grains, grain size taken in mm. Other sources give 30 to 250 MPa at 500 to 600 C."
+   },
+   "hardening_ferritic": {
+    "value": {
+     "T": [
+      25,
+      250,
+      500,
+      750,
+      1000
+     ],
+     "v": [
+      9500000000.0,
+      8600000000.0,
+      7000000000.0,
+      1200000000.0,
+      310000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "100Cr6 pearlite, slope up to 2 % strain."
+   },
+   "hardening_austenite": {
+    "value": {
+     "T": [
+      25,
+      250,
+      500,
+      750,
+      1000
+     ],
+     "v": [
+      10900000000.0,
+      11400000000.0,
+      8500000000.0,
+      1800000000.0,
+      350000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "100Cr6, slope up to 2 % strain."
+   },
+   "hardening_martensite": {
+    "value": {
+     "T": [
+      25,
+      250,
+      500,
+      750,
+      1000
+     ],
+     "v": [
+      8000000000.0,
+      9500000000.0,
+      1750000000.0,
+      690000000.0,
+      120000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "100Cr6, slope up to 2 % strain."
+   },
+   "trip": {
+    "value": 5.2e-11,
+    "unit": "1/Pa",
+    "source": "Montalvo2013",
+    "status": "published",
+    "note": "Greenwood-Johnson constant. Other sources give 4.2e-11 (Goni2024) and 7e-11 (Li2025)."
+   },
+   "tempering": {
+    "value": {
+     "a": 1079.8,
+     "b": 0.0396,
+     "C": 18.78
+    },
+    "unit": "HV, HV per K, -",
+    "source": "Dollhofer2026",
+    "status": "estimated",
+    "note": "HV = a - b T (C + log10 t), T in K. Time in seconds is the developer's reading; it reproduces Lucefin's tempering table within about 60 HV."
+   },
+   "tempering_strain": {
+    "value": "hardness",
+    "unit": "-",
+    "source": "assumed",
+    "status": "unverified",
+    "note": "Martensite's extra volume is assumed to fall in step with its hardness, down to the start structure's volume."
+   }
+  },
+  "42CrMo4 normalized": {
+   "base": "42CrMo4 Q+T",
+   "base_hardness": {
+    "value": 300,
+    "unit": "HV",
+    "source": "assumed",
+    "status": "unverified"
+   },
+   "austenitization": {
+    "value": {
+     "C": 2.84e+20,
+     "n": 1.525,
+     "dH_eV": 4.225
+    },
+    "unit": "1/s, -, eV",
+    "source": "Frerichs2021",
+    "status": "unverified",
+    "note": "Q+T constants. A coarser normalized structure needs more time or temperature."
+   }
+  },
+  "C45 normalized": {
+   "composition": {
+    "value": {
+     "C": 0.46,
+     "Si": 0.25,
+     "Mn": 0.65,
+     "Cr": 0.0,
+     "Mo": 0.0,
+     "Ni": 0.0,
+     "V": 0.0
+    },
+    "source": "LucefinC45",
+    "status": "published",
+    "note": "Middle of the C, Si and Mn limits; residual Cr, Mo and Ni set to zero."
+   },
+   "base_hardness": {
+    "value": 165,
+    "unit": "HV",
+    "source": "LucefinC45",
+    "status": "published",
+    "note": "156 to 172 HB, taken as equal to HV."
+   },
+   "Ac1": {
+    "value": 735,
+    "unit": "C",
+    "source": "LucefinC45",
+    "status": "published"
+   },
+   "Ac3": {
+    "value": 780,
+    "unit": "C",
+    "source": "LucefinC45",
+    "status": "published"
+   },
+   "k_ferritic": {
+    "value": {
+     "poly": [
+      54.0,
+      -0.0333
+     ]
+    },
+    "unit": "W/mK",
+    "source": "EC3",
+    "status": "published",
+    "note": "General carbon steel."
+   },
+   "k_austenite": {
+    "value": {
+     "poly": [
+      27.3
+     ]
+    },
+    "unit": "W/mK",
+    "source": "EC3",
+    "status": "published",
+    "note": "General carbon steel."
+   },
+   "cp": {
+    "value": "montalvo",
+    "unit": "J/kgK",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 values."
+   },
+   "density": {
+    "value": 7850,
+    "unit": "kg/m3",
+    "source": "LucefinC45",
+    "status": "published"
+   },
+   "latent_austenite": {
+    "value": 652000000.0,
+    "unit": "J/m3",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 value."
+   },
+   "latent_diffusional": {
+    "value": 652000000.0,
+    "unit": "J/m3",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 value."
+   },
+   "latent_martensite": {
+    "value": 326000000.0,
+    "unit": "J/m3",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 value."
+   },
+   "resistivity": {
+    "value": {
+     "T": [
+      20,
+      100,
+      200,
+      400,
+      600,
+      800,
+      1000,
+      1200
+     ],
+     "v": [
+      2.23e-07,
+      2.71e-07,
+      3.42e-07,
+      5.29e-07,
+      7.86e-07,
+      1.103e-06,
+      1.171e-06,
+      1.222e-06
+     ]
+    },
+    "unit": "ohm m",
+    "source": "ASM4130",
+    "status": "unverified",
+    "note": "AISI 4130 values."
+   },
+   "magnetic": {
+    "value": {
+     "Bs": 1.32,
+     "mu0r": 1860,
+     "C": 33.6,
+     "Tc": 783
+    },
+    "unit": "T, -, C, C",
+    "source": "Areitio2020",
+    "status": "unverified",
+    "note": "42CrMo4 fit."
+   },
+   "austenitization": {
+    "value": {
+     "C": 2.84e+20,
+     "n": 1.525,
+     "dH_eV": 4.225
+    },
+    "unit": "1/s, -, eV",
+    "source": "Frerichs2021",
+    "status": "unverified",
+    "note": "42CrMo4 Q+T constants."
+   },
+   "Ms": {
+    "value": "formula",
+    "unit": "C",
+    "source": "vanBohemen2012",
+    "status": "estimated"
+   },
+   "phase_density": {
+    "value": {
+     "O": 7820.7,
+     "A": 8037.0,
+     "F": 7825.0,
+     "P": 7825.0,
+     "B": 7782.0,
+     "M": 7783.0
+    },
+    "unit": "kg/m3 at 20 C",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 value. O is the structure before hardening. The differences set the transformation strain."
+   },
+   "phase_expansion": {
+    "value": {
+     "O": 1.45e-05,
+     "A": 2.33e-05,
+     "F": 1.45e-05,
+     "P": 1.45e-05,
+     "B": 1.45e-05,
+     "M": 1.45e-05
+    },
+    "unit": "1/K",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 value. Constant with temperature. Lucefin lists 11.5 near room temperature and 14.4 up to 600 C."
+   },
+   "youngs_ferritic": {
+    "value": {
+     "T": [
+      0,
+      100,
+      200,
+      300,
+      400,
+      500,
+      600,
+      950
+     ],
+     "v": [
+      213000000000.0,
+      207000000000.0,
+      199000000000.0,
+      192000000000.0,
+      184000000000.0,
+      175000000000.0,
+      164000000000.0,
+      104000000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "LucefinCrMo",
+    "status": "unverified",
+    "note": "42CrMo4 value. Published for 42CrMo4 up to 600 C. The 950 C value is for 100Cr6 (Behrens2019)."
+   },
+   "youngs_austenite": {
+    "value": {
+     "T": [
+      25,
+      300,
+      950
+     ],
+     "v": [
+      201000000000.0,
+      168000000000.0,
+      117000000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "42CrMo4 value. 100Cr6."
+   },
+   "poisson_ferritic": {
+    "value": {
+     "T": [
+      25,
+      950
+     ],
+     "v": [
+      0.29,
+      0.32
+     ]
+    },
+    "unit": "-",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "42CrMo4 value. 100Cr6."
+   },
+   "poisson_austenite": {
+    "value": {
+     "T": [
+      25,
+      950
+     ],
+     "v": [
+      0.29,
+      0.344
+     ]
+    },
+    "unit": "-",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "42CrMo4 value. 100Cr6."
+   },
+   "yield_from_hardness": {
+    "value": {
+     "slope": 2.88,
+     "offset": -90.7
+    },
+    "unit": "MPa per HV, MPa",
+    "source": "Goni2024",
+    "status": "unverified",
+    "note": "42CrMo4 value. Room-temperature yield strength of the start structure and of martensite."
+   },
+   "yield_factor_ferritic": {
+    "value": {
+     "T": [
+      0,
+      300,
+      600,
+      900
+     ],
+     "v": [
+      1.0,
+      0.75,
+      0.318,
+      0.068
+     ]
+    },
+    "unit": "share of room-temperature value",
+    "source": "Li2025",
+    "status": "unverified",
+    "note": "42CrMo4 value. Bainite column, read from a damaged text copy of the table."
+   },
+   "yield_factor_martensite": {
+    "value": {
+     "T": [
+      0,
+      300,
+      600,
+      900
+     ],
+     "v": [
+      1.0,
+      0.925,
+      0.7875,
+      0.02
+     ]
+    },
+    "unit": "share of room-temperature value",
+    "source": "Li2025",
+    "status": "unverified",
+    "note": "42CrMo4 value. Read from a damaged text copy of the table. The 900 C value follows Behrens2019."
+   },
+   "yield_austenite": {
+    "value": {
+     "T": [
+      25,
+      200,
+      400,
+      600,
+      800,
+      900,
+      1000
+     ],
+     "v": [
+      311000000.0,
+      226000000.0,
+      189000000.0,
+      172000000.0,
+      131000000.0,
+      87000000.0,
+      21000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Dollhofer2026",
+    "status": "unverified",
+    "note": "42CrMo4 value. Published formula with this composition and 10 um grains, grain size taken in mm. Other sources give 30 to 250 MPa at 500 to 600 C."
+   },
+   "hardening_ferritic": {
+    "value": {
+     "T": [
+      25,
+      250,
+      500,
+      750,
+      1000
+     ],
+     "v": [
+      9500000000.0,
+      8600000000.0,
+      7000000000.0,
+      1200000000.0,
+      310000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "42CrMo4 value. 100Cr6 pearlite, slope up to 2 % strain."
+   },
+   "hardening_austenite": {
+    "value": {
+     "T": [
+      25,
+      250,
+      500,
+      750,
+      1000
+     ],
+     "v": [
+      10900000000.0,
+      11400000000.0,
+      8500000000.0,
+      1800000000.0,
+      350000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "42CrMo4 value. 100Cr6, slope up to 2 % strain."
+   },
+   "hardening_martensite": {
+    "value": {
+     "T": [
+      25,
+      250,
+      500,
+      750,
+      1000
+     ],
+     "v": [
+      8000000000.0,
+      9500000000.0,
+      1750000000.0,
+      690000000.0,
+      120000000.0
+     ]
+    },
+    "unit": "Pa",
+    "source": "Behrens2019",
+    "status": "unverified",
+    "note": "42CrMo4 value. 100Cr6, slope up to 2 % strain."
+   },
+   "trip": {
+    "value": 5.2e-11,
+    "unit": "1/Pa",
+    "source": "Montalvo2013",
+    "status": "unverified",
+    "note": "42CrMo4 value. Greenwood-Johnson constant. Other sources give 4.2e-11 (Goni2024) and 7e-11 (Li2025)."
+   },
+   "tempering": {
+    "value": {
+     "a": 1079.8,
+     "b": 0.0396,
+     "C": 18.78
+    },
+    "unit": "HV, HV per K, -",
+    "source": "Dollhofer2026",
+    "status": "unverified",
+    "note": "42CrMo4 value. HV = a - b T (C + log10 t), T in K. Time in seconds is the developer's reading; it reproduces Lucefin's tempering table within about 60 HV."
+   },
+   "tempering_strain": {
+    "value": "hardness",
+    "unit": "-",
+    "source": "assumed",
+    "status": "unverified",
+    "note": "42CrMo4 value. Martensite's extra volume is assumed to fall in step with its hardness, down to the start structure's volume."
+   }
+  },
+  "C45 Q+T": {
+   "base": "C45 normalized",
+   "base_hardness": {
+    "value": 210,
+    "unit": "HV",
+    "source": "LucefinC45",
+    "status": "published",
+    "note": "192 to 232 HB for 60 to 100 mm sections, taken as equal to HV."
+   }
+  },
+  "50Mn normalized": {
+   "base": "C45 normalized",
+   "composition": {
+    "value": {
+     "C": 0.52,
+     "Si": 0.27,
+     "Mn": 0.85,
+     "Cr": 0.0,
+     "Mo": 0.0,
+     "Ni": 0.0,
+     "V": 0.0
+    },
+    "source": "GB699",
+    "status": "published",
+    "note": "Middle of the C, Si and Mn limits; residuals set to zero."
+   },
+   "base_hardness": {
+    "value": 210,
+    "unit": "HV",
+    "source": "assumed",
+    "status": "unverified"
+   },
+   "Ac1": {
+    "value": "formula",
+    "unit": "C",
+    "source": "Collins2023",
+    "status": "estimated"
+   },
+   "Ac3": {
+    "value": "formula",
+    "unit": "C",
+    "source": "Collins2023",
+    "status": "estimated"
+   }
+  }
+ }
+}

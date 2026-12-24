@@ -1,0 +1,61 @@
+"""Range of every dimensional result.
+
+Two parts:
+1. Inputs: how far the uncertain model values and settings move the result (90 %), from coarse runs of this very design
+   when they were made, otherwise taken over in per cent from the reference ring.
+2. Mesh: five runs of the reference ring show how far each result on mesh h is from the value of an infinitely fine mesh, and how
+   much the runs scatter. The range sits around that fine-mesh estimate; the scatter is an independent error. Both are shares of the
+   result, so on other rings they are estimates.
+With a calibration, its own error on rings left out of the fit replaces the first part, and the mesh part is already inside it."""
+import json
+import numpy as np
+from pathlib import Path
+
+REF = json.loads((Path(__file__).parent / "reference.json").read_text(encoding="utf-8"))
+
+
+def generic(name):
+    """The same quantity on another gear position: tooth tips are C, De or A; the plain side is Di, De or A."""
+    head, _, tail = name.partition(":")
+    if name.startswith(("Root", "DL,", "Flat", "Axial", "Prof", "Lead", "Sing", "Total", "Tooth")): return name
+    return ("C, tooth-tip diameter of the bore gear:" if "tooth-tip" in head else "side:") + tail
+
+
+def _find(table, name, loc):
+    tip = {"C": "C,", "De": "De,", "A": "A,"}[loc]
+    k = name if name in table and loc == "C" else ("C, tooth-tip diameter of the bore gear:" if name.startswith(tip) else "Di, flange inner diameter:") + name.partition(":")[2] if ": " in name and name[:2] in ("C,", "De", "A,", "Di") else name
+    return table.get(k)
+
+
+def mesh_error(name, h, loc="C"):
+    """(correction, scatter): share to add to a result of mesh h for an infinitely fine mesh, and its 90 % half width."""
+    m = _find(REF["mesh"], name, loc)
+    if not m: return 0.0, 0.0
+    v = sorted((float(k) ** 2, q["correction"], q["scatter"]) for k, q in m.items()); x, c, s = zip(*v)
+    if h * h < x[0]: return c[0] * h * h / x[0], s[0]
+    return float(np.interp(h * h, x, c)), float(np.interp(h * h, x, s))
+
+
+def add(run):
+    """Rows of a run with lo and hi; also says where the range comes from."""
+    r, c = run["res"], run["case"]; loc = c["ring"]["gear_location"]; h = c["ring_mesh"]["h"]; cal = bool(c.get("calibration")); half = r.get("half_range"); out = []
+    for i, q in enumerate(r["rows"]):
+        v = q["value"]; corr, sc = (0.0, 0.0) if cal else mesh_error(q["name"], h, loc); fine = v * (1 + corr)
+        if half: w = half[i]
+        else: w = abs(v) * (_find(REF["relative"], q["name"], loc) or 0.35)
+        w = (1 + corr) * (w*w + (sc * v) ** 2) ** .5; lo, hi = min(v, fine - w), max(v, fine + w)
+        if any(k in q["name"] for k in ("ovality", "Flatness", "range", "deviation")): lo = max(lo, 0.0)     # peak to valley is never negative
+        out.append(dict(q, lo=lo, hi=hi, fine=fine))
+    src = "calibration on measured rings" if cal and c["calibration"].get("data_kind") == "real" else "calibration on made-up rings" if cal else "coarse runs of this design" if half else "the reference ring, in per cent (this design's own range was not calculated)"
+    return out, src
+
+
+def allowance(rows, margin=1.0):
+    """Stock to leave for finishing: diameters per side = largest size change / 2 + half the ovality; faces = largest flatness error."""
+    by = {q["name"]: q for q in rows}; out = []
+    for n, q in by.items():
+        if n.endswith(": mean change") and "Tooth thickness" not in n and "Root" not in n:
+            o = by.get(n.replace("mean change", "ovality"), dict(hi=0)); t = by.get(n.replace("mean change", "taper"), dict(lo=0, hi=0)); big = max(abs(q["lo"]), abs(q["hi"])); tp = max(abs(t["lo"]), abs(t["hi"]))
+            out.append(dict(place=n.split(":")[0], stock=margin * (big / 2 + o["hi"] / 2 + tp / 4), side="per side", size=q["value"], taper=t.get("value", 0)))
+        if n.startswith("Flatness"): out.append(dict(place=n.replace("Flatness of the ", "").capitalize(), stock=margin * q["hi"], side="on the face", size=q["value"], taper=None))
+    return out

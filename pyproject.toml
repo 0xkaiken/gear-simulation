@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ringsim"
+version = "0.4.0"
+description = "Tooth-gap induction hardening of slewing bearing rings (heat, hardened depth, ring distortion)"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "scikit-fem>=9", "matplotlib>=3.7", "pypardiso>=0.4.6"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["ringsim"]
+
+[tool.setuptools.package-data]
+ringsim = ["data/*.json"]

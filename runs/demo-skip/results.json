@@ -1,0 +1,785 @@
+{
+ "version": "0.4.0",
+ "kind": "ring",
+ "material": [
+  {
+   "property": "composition",
+   "value": "{\"C\": 0.42, \"Si\": 0.32, \"Mn\": 0.82, \"Cr\": 1.14, \"Mo\": 0.25, \"Ni\": 0.0, \"V\": 0.0}",
+   "unit": "",
+   "status": "published",
+   "source": "Stephan, Reich, Kessler (2026), HTM 81(1), 3-21. Measured 42CrMo4 ring composition",
+   "url": "https://doi.org/10.1515/htm-2026-0003",
+   "note": ""
+  },
+  {
+   "property": "base_hardness",
+   "value": "275",
+   "unit": "HV",
+   "status": "published",
+   "source": "Muehl et al. (2020), Materials and Design 195, 108964. AISI 4140 Q+T, 275 HV",
+   "url": "https://publikationen.bibliothek.kit.edu/1000125377",
+   "note": ""
+  },
+  {
+   "property": "Ac1",
+   "value": "745",
+   "unit": "C",
+   "status": "published",
+   "source": "Lucefin Group, 42CrMo4 technical card (EN 10083-3)",
+   "url": "https://www.lucefin.com/wp-content/files_mf/0542crmo4.pdf",
+   "note": ""
+  },
+  {
+   "property": "Ac3",
+   "value": "790",
+   "unit": "C",
+   "status": "published",
+   "source": "Lucefin Group, 42CrMo4 technical card (EN 10083-3)",
+   "url": "https://www.lucefin.com/wp-content/files_mf/0542crmo4.pdf",
+   "note": ""
+  },
+  {
+   "property": "k_ferritic",
+   "value": "{\"poly\": [43.275917, -0.000978, -2.4e-05]}",
+   "unit": "W/mK",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "k_austenite",
+   "value": "{\"poly\": [20.21162, 0.008148]}",
+   "unit": "W/mK",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "cp",
+   "value": "\"montalvo\"",
+   "unit": "J/kgK",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "density",
+   "value": "7820.7",
+   "unit": "kg/m3",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "latent_austenite",
+   "value": "652000000.0",
+   "unit": "J/m3",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "latent_diffusional",
+   "value": "652000000.0",
+   "unit": "J/m3",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "latent_martensite",
+   "value": "326000000.0",
+   "unit": "J/m3",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": ""
+  },
+  {
+   "property": "resistivity",
+   "value": "{\"T\": [20, 100, 200, 300, 400, 500, 600, 800, 1000, 1200], \"v\": [2.31e-07, 2.84e-07, 3.58e-07, 4.48e-07, 5.52e-07, 6.71e-07, 8.06e-07, 1.103e-06, 1.171e-06, 1.222e-06]}",
+   "unit": "ohm m",
+   "status": "unverified",
+   "source": "Lucefin Group, 42CrMo4 technical card (EN 10083-3)",
+   "url": "https://www.lucefin.com/wp-content/files_mf/0542crmo4.pdf",
+   "note": "Published for 42CrMo4 up to 600 C. The 800 to 1200 C values are for AISI 4130 (ASM4130)."
+  },
+  {
+   "property": "magnetic",
+   "value": "{\"Bs\": 1.32, \"mu0r\": 1860, \"C\": 33.6, \"Tc\": 783}",
+   "unit": "T, -, C, C",
+   "status": "published",
+   "source": "Areitioaurtena et al. (2020), Procedia CIRP 87, 545-550. 42CrMo4 magnetization fit",
+   "url": "https://doi.org/10.1016/j.procir.2020.02.034",
+   "note": ""
+  },
+  {
+   "property": "austenitization",
+   "value": "{\"C\": 2.84e+20, \"n\": 1.525, \"dH_eV\": 4.225}",
+   "unit": "1/s, -, eV",
+   "status": "published",
+   "source": "Frerichs, Lu, Luebben, Radel (2021), Metals 11, 465 (constants after Miokovic). AISI 4140 Q+T",
+   "url": "https://doi.org/10.3390/met11030465",
+   "note": "For 30 HRC start condition. Use 4.055 eV for 47 HRC."
+  },
+  {
+   "property": "Ms",
+   "value": "321.9",
+   "unit": "C",
+   "status": "estimated",
+   "source": "van Bohemen (2012) Ms formula, as listed in Kunert, Overview of Ms Equations",
+   "url": "https://www.eah-jena.de/fileadmin/user_upload/eah-jena.de/fachbereich/scitec/SciTec-Personen/Kunert_Maik/Overview_of_Ms_Equations.pdf",
+   "note": ""
+  },
+  {
+   "property": "phase_density",
+   "value": "{\"O\": 7820.7, \"A\": 8037.0, \"F\": 7825.0, \"P\": 7825.0, \"B\": 7782.0, \"M\": 7783.0}",
+   "unit": "kg/m3 at 20 C",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": "O is the structure before hardening. The differences set the transformation strain."
+  },
+  {
+   "property": "phase_expansion",
+   "value": "{\"O\": 1.45e-05, \"A\": 2.33e-05, \"F\": 1.45e-05, \"P\": 1.45e-05, \"B\": 1.45e-05, \"M\": 1.45e-05}",
+   "unit": "1/K",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": "Constant with temperature. Lucefin lists 11.5 near room temperature and 14.4 up to 600 C."
+  },
+  {
+   "property": "youngs_ferritic",
+   "value": "{\"T\": [0, 100, 200, 300, 400, 500, 600, 950], \"v\": [213000000000.0, 207000000000.0, 199000000000.0, 192000000000.0, 184000000000.0, 175000000000.0, 164000000000.0, 104000000000.0]}",
+   "unit": "Pa",
+   "status": "unverified",
+   "source": "Lucefin Group, 42CrMo4 technical card (EN 10083-3)",
+   "url": "https://www.lucefin.com/wp-content/files_mf/0542crmo4.pdf",
+   "note": "Published for 42CrMo4 up to 600 C. The 950 C value is for 100Cr6 (Behrens2019)."
+  },
+  {
+   "property": "youngs_austenite",
+   "value": "{\"T\": [25, 300, 950], \"v\": [201000000000.0, 168000000000.0, 117000000000.0]}",
+   "unit": "Pa",
+   "status": "unverified",
+   "source": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480",
+   "note": "100Cr6."
+  },
+  {
+   "property": "poisson_ferritic",
+   "value": "{\"T\": [25, 950], \"v\": [0.29, 0.32]}",
+   "unit": "-",
+   "status": "unverified",
+   "source": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480",
+   "note": "100Cr6."
+  },
+  {
+   "property": "poisson_austenite",
+   "value": "{\"T\": [25, 950], \"v\": [0.29, 0.344]}",
+   "unit": "-",
+   "status": "unverified",
+   "source": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480",
+   "note": "100Cr6."
+  },
+  {
+   "property": "yield_from_hardness",
+   "value": "{\"slope\": 2.88, \"offset\": -90.7}",
+   "unit": "MPa per HV, MPa",
+   "status": "published",
+   "source": "Go\u00f1i et al. (2024), Processes 12, 2783. 42CrMo4 yield strength from hardness, transformation plasticity 4.2e-5 per MPa",
+   "url": "https://doi.org/10.3390/pr12122783",
+   "note": "Room-temperature yield strength of the start structure and of martensite."
+  },
+  {
+   "property": "yield_factor_ferritic",
+   "value": "{\"T\": [0, 300, 600, 900], \"v\": [1.0, 0.75, 0.318, 0.068]}",
+   "unit": "share of room-temperature value",
+   "status": "unverified",
+   "source": "Li, Xu, Wang, Liu, Xu (2025), Metals 15, 450. AISI 4140 quenching, Table 2; transformation plasticity 7e-5 per MPa",
+   "url": "https://doi.org/10.3390/met15040450",
+   "note": "Bainite column, read from a damaged text copy of the table."
+  },
+  {
+   "property": "yield_factor_martensite",
+   "value": "{\"T\": [0, 300, 600, 900], \"v\": [1.0, 0.925, 0.7875, 0.02]}",
+   "unit": "share of room-temperature value",
+   "status": "unverified",
+   "source": "Li, Xu, Wang, Liu, Xu (2025), Metals 15, 450. AISI 4140 quenching, Table 2; transformation plasticity 7e-5 per MPa",
+   "url": "https://doi.org/10.3390/met15040450",
+   "note": "Read from a damaged text copy of the table. The 900 C value follows Behrens2019."
+  },
+  {
+   "property": "yield_austenite",
+   "value": "{\"T\": [25, 200, 400, 600, 800, 900, 1000], \"v\": [311000000.0, 226000000.0, 189000000.0, 172000000.0, 131000000.0, 87000000.0, 21000000.0]}",
+   "unit": "Pa",
+   "status": "estimated",
+   "source": "Dollhofer, Sch\u00fc\u00dfler, Dietrich, Schulze (2026), J. Mater. Res. Technol. 44, 2181-2198. AISI 4140 austenite strength and tempering hardness",
+   "url": "https://publikationen.bibliothek.kit.edu/1000196264/188408264",
+   "note": "Published formula with this composition and 10 um grains, grain size taken in mm. Other sources give 30 to 250 MPa at 500 to 600 C."
+  },
+  {
+   "property": "hardening_ferritic",
+   "value": "{\"T\": [25, 250, 500, 750, 1000], \"v\": [9500000000.0, 8600000000.0, 7000000000.0, 1200000000.0, 310000000.0]}",
+   "unit": "Pa",
+   "status": "unverified",
+   "source": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480",
+   "note": "100Cr6 pearlite, slope up to 2 % strain."
+  },
+  {
+   "property": "hardening_austenite",
+   "value": "{\"T\": [25, 250, 500, 750, 1000], \"v\": [10900000000.0, 11400000000.0, 8500000000.0, 1800000000.0, 350000000.0]}",
+   "unit": "Pa",
+   "status": "unverified",
+   "source": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480",
+   "note": "100Cr6, slope up to 2 % strain."
+  },
+  {
+   "property": "hardening_martensite",
+   "value": "{\"T\": [25, 250, 500, 750, 1000], \"v\": [8000000000.0, 9500000000.0, 1750000000.0, 690000000.0, 120000000.0]}",
+   "unit": "Pa",
+   "status": "unverified",
+   "source": "Behrens et al. (2019), Metals 9, 480, Table A1. Calculated values for bearing steel 100Cr6",
+   "url": "https://doi.org/10.3390/met9040480",
+   "note": "100Cr6, slope up to 2 % strain."
+  },
+  {
+   "property": "trip",
+   "value": "5.2e-11",
+   "unit": "1/Pa",
+   "status": "published",
+   "source": "Montalvo-Urquizo, Liu, Schmidt (2013), ZeTeM Report 13-02, Univ. Bremen. 42CrMo4",
+   "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+   "note": "Greenwood-Johnson constant. Other sources give 4.2e-11 (Goni2024) and 7e-11 (Li2025)."
+  },
+  {
+   "property": "tempering",
+   "value": "{\"a\": 1079.8, \"b\": 0.0396, \"C\": 18.78}",
+   "unit": "HV, HV per K, -",
+   "status": "estimated",
+   "source": "Dollhofer, Sch\u00fc\u00dfler, Dietrich, Schulze (2026), J. Mater. Res. Technol. 44, 2181-2198. AISI 4140 austenite strength and tempering hardness",
+   "url": "https://publikationen.bibliothek.kit.edu/1000196264/188408264",
+   "note": "HV = a - b T (C + log10 t), T in K. Time in seconds is the developer's reading; it reproduces Lucefin's tempering table within about 60 HV."
+  },
+  {
+   "property": "tempering_strain",
+   "value": "\"hardness\"",
+   "unit": "-",
+   "status": "unverified",
+   "source": "Assumed by the developer. No source.",
+   "url": "",
+   "note": "Martensite's extra volume is assumed to fall in step with its hardness, down to the start structure's volume."
+  },
+  {
+   "property": "Koistinen-Marburger constant 0.011",
+   "value": "",
+   "unit": "",
+   "status": "estimated",
+   "source": "Koistinen and Marburger (1959), Acta Metall. 7, 59-60. Constant 0.011 per K",
+   "url": "https://doi.org/10.1016/0001-6160(59)90170-1",
+   "note": "General formula, not fitted to this heat."
+  },
+  {
+   "property": "Cooling transformation times",
+   "value": "",
+   "unit": "",
+   "status": "estimated",
+   "source": "Collins et al. (2023), Metals 13, 1168. Li-type transformation times and Ae1, Ae3, Bs formulas",
+   "url": "https://doi.org/10.3390/met13071168",
+   "note": "General formula, not fitted to this heat."
+  },
+  {
+   "property": "Hardness formulas",
+   "value": "",
+   "unit": "",
+   "status": "estimated",
+   "source": "Maynier hardness formulas as printed in MATEC Web Conf. (IDDRG 2025) 01003",
+   "url": "https://www.matec-conferences.org/articles/matecconf/pdf/2025/02/matecconf_iddrg2025_01003.pdf",
+   "note": "General formula, not fitted to this heat."
+  },
+  {
+   "property": "Austenite grain growth",
+   "value": "",
+   "unit": "",
+   "status": "estimated",
+   "source": "Wang, Qian, Guo, Pan (2013), Adv. Mech. Eng., 762890. AISI 4140 grain growth, furnace heating",
+   "url": "https://doi.org/10.1155/2013/762890",
+   "note": "General formula, not fitted to this heat."
+  }
+ ],
+ "derived": {
+  "Ac1": 745,
+  "Ac3": 790,
+  "Ms": 321.9270701614279,
+  "Bs": 534.93
+ },
+ "key": {
+  "depth_root": 2.7170176531453345,
+  "depth_flank": 2.402304457818871,
+  "HV_root": 653.3799827345617,
+  "HV_flank": 653.1748621951591,
+  "T_peak": 950.0,
+  "grain": 16.33494830966759,
+  "T_next": 277.14174822547955,
+  "P_min": 1.1464225547125644,
+  "P_max": 17.172426069270127,
+  "energy_error": 0.0002593250183143515,
+  "M_max": 95.6057002721464
+ },
+ "rows": [
+  {
+   "name": "C, tooth-tip diameter of the bore gear: mean change",
+   "value": -0.17753154529732604,
+   "note": ""
+  },
+  {
+   "name": "C, tooth-tip diameter of the bore gear: ovality",
+   "value": 5.551115123125783e-17,
+   "note": "largest minus smallest diameter"
+  },
+  {
+   "name": "C, tooth-tip diameter of the bore gear: taper",
+   "value": 0.21566400777460887,
+   "note": "lower end minus upper end"
+  },
+  {
+   "name": "Root diameter of the gear: mean change",
+   "value": -0.34524270196303647,
+   "note": ""
+  },
+  {
+   "name": "Root diameter of the gear: ovality",
+   "value": 5.551115123125783e-17,
+   "note": "largest minus smallest diameter"
+  },
+  {
+   "name": "Root diameter of the gear: taper",
+   "value": 0.21750794841859794,
+   "note": "lower end minus upper end"
+  },
+  {
+   "name": "DL, at the raceway: mean change",
+   "value": -0.19682654293585652,
+   "note": ""
+  },
+  {
+   "name": "DL, at the raceway: ovality",
+   "value": 2.7755575615628914e-16,
+   "note": "largest minus smallest diameter"
+  },
+  {
+   "name": "DL, at the raceway: taper",
+   "value": 0.2468228582862505,
+   "note": "lower end minus upper end"
+  },
+  {
+   "name": "Di, flange inner diameter: mean change",
+   "value": -0.0886146346247242,
+   "note": ""
+  },
+  {
+   "name": "Di, flange inner diameter: ovality",
+   "value": 2.7755575615628914e-17,
+   "note": "largest minus smallest diameter"
+  },
+  {
+   "name": "Di, flange inner diameter: taper",
+   "value": 0.009406668747694025,
+   "note": "lower end minus upper end"
+  },
+  {
+   "name": "Flatness of the upper face",
+   "value": 0.17027488986696482,
+   "note": "peak to valley after levelling"
+  },
+  {
+   "name": "Axial warp of the upper face",
+   "value": -0.1535382354479307,
+   "note": "outer edge minus inner edge, + = downwards in the drawing"
+  },
+  {
+   "name": "Flatness of the lower face",
+   "value": 0.14612503304037214,
+   "note": "peak to valley after levelling"
+  },
+  {
+   "name": "Axial warp of the lower face",
+   "value": -0.12470339979808051,
+   "note": "outer edge minus inner edge, + = downwards in the drawing"
+  },
+  {
+   "name": "Profile slope, left flank: mean",
+   "value": -0.06415065273141207,
+   "note": "tip minus form circle, + = material added at the tip"
+  },
+  {
+   "name": "Lead slope, left flank: mean",
+   "value": -0.05387936043644667,
+   "note": "end minus start of the scan"
+  },
+  {
+   "name": "Lead range, left flank: largest",
+   "value": 0.06985703072469157,
+   "note": "peak to valley along the tooth at the pitch circle"
+  },
+  {
+   "name": "Single pitch deviation, left flanks: largest",
+   "value": 0.0070508972479193,
+   "note": ""
+  },
+  {
+   "name": "Total pitch deviation, left flanks",
+   "value": 0.007050897247919302,
+   "note": ""
+  },
+  {
+   "name": "Profile slope, right flank: mean",
+   "value": -0.06415065273141145,
+   "note": "tip minus form circle, + = material added at the tip"
+  },
+  {
+   "name": "Lead slope, right flank: mean",
+   "value": -0.05387936043644645,
+   "note": "end minus start of the scan"
+  },
+  {
+   "name": "Lead range, right flank: largest",
+   "value": 0.06985703072469139,
+   "note": "peak to valley along the tooth at the pitch circle"
+  },
+  {
+   "name": "Single pitch deviation, right flanks: largest",
+   "value": 0.007050897247919302,
+   "note": ""
+  },
+  {
+   "name": "Total pitch deviation, right flanks",
+   "value": 0.0070508972479193036,
+   "note": ""
+  },
+  {
+   "name": "Tooth thickness at the pitch circle: mean change",
+   "value": 0.037788087126400895,
+   "note": "+ = thicker"
+  }
+ ],
+ "warnings": [
+  "First gap: The next gap's surface reaches 277 C. If it is already hardened, it can be tempered.",
+  "Plastic strain reaches 10 %, beyond the small-strain theory used here."
+ ],
+ "nodes": 13326,
+ "peeq": 0.10399869783946429,
+ "residual": [
+  0.00017393781715290688,
+  0.00019362956308073163
+ ],
+ "ends": {
+  "C": [
+   -0.30224452599858376,
+   -0.0865805182239749
+  ],
+  "root": [
+   -0.3302738352634592,
+   -0.11276588684486126
+  ],
+  "DL": [
+   -0.3224188022454453,
+   -0.07559594395919479
+  ],
+  "Di": [
+   -0.09256101024234942,
+   -0.08315434149465539
+  ]
+ },
+ "slopes": [
+  [
+   -0.025022954666506336,
+   0.0073402103581954314,
+   0.0026831329667529047,
+   0.006548477197108105,
+   -0.006366854973344577,
+   0.009810005338353384,
+   -0.0026067400651821337
+  ],
+  [
+   0.0,
+   0.0,
+   -2.7755575615628914e-17,
+   0.0,
+   0.0,
+   1.3877787807814457e-17,
+   0.0
+  ],
+  [
+   0.03437452924115669,
+   -0.012695751130624572,
+   -0.004480635437740521,
+   -0.007399271296452042,
+   0.010306476315189883,
+   -0.01265800392528621,
+   0.0005665649164597331
+  ],
+  [
+   -0.04957939044344617,
+   0.017493232608274234,
+   0.00024816215849515766,
+   0.009950298263352725,
+   -0.011175629332616621,
+   0.005607852914682687,
+   -0.0030421199698035806
+  ],
+  [
+   5.551115123125783e-17,
+   -5.551115123125783e-17,
+   0.0,
+   -2.7755575615628914e-17,
+   0.0,
+   0.0,
+   -5.551115123125783e-17
+  ],
+  [
+   0.0364068187456989,
+   -0.012451152689781697,
+   -0.006032075620367339,
+   -0.008133955978662052,
+   0.0064320230908382625,
+   -0.00450277389250478,
+   -0.0034530701163989486
+  ],
+  [
+   -0.028865761359675945,
+   0.010243276434963394,
+   0.0031048728581282437,
+   0.0062556091723788565,
+   -0.006222134792722184,
+   0.007290366271494181,
+   -0.0017242180812196695
+  ],
+  [
+   5.551115123125783e-17,
+   0.0,
+   2.7755575615628914e-17,
+   -5.551115123125783e-17,
+   -2.7755575615628914e-17,
+   -2.7755575615628914e-17,
+   -5.551115123125783e-17
+  ],
+  [
+   0.040324016920409045,
+   -0.015106080172505865,
+   -0.006137845371552875,
+   -0.00862556782148649,
+   0.011612089913092538,
+   -0.009329154583582133,
+   -0.003451514146675272
+  ],
+  [
+   -0.011536477911423967,
+   0.003465388313286938,
+   0.000676675557157308,
+   0.002747162353973945,
+   -0.0010101661240317777,
+   0.0025082424437108536,
+   -0.002711250709548682
+  ],
+  [
+   1.3877787807814457e-17,
+   0.0,
+   -1.3877787807814457e-17,
+   -1.3877787807814457e-17,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.000942158536882759,
+   0.0008708954721185769,
+   -0.0006505944652884094,
+   -0.0011303580531929897,
+   0.0012382110051627065,
+   -0.0006230722113071963,
+   -0.00021878150851485645
+  ],
+  [
+   0.028636490437346673,
+   -0.01069629239292294,
+   -0.004574634789317175,
+   -0.005845921043239721,
+   0.007357376614793951,
+   -0.002773377549341441,
+   -0.001506622281276196
+  ],
+  [
+   -0.02616781512867629,
+   0.00958343219560577,
+   0.0043986050632802975,
+   0.005314802825153175,
+   -0.006548927004749475,
+   0.0014622487158586633,
+   0.0016836132725885772
+  ],
+  [
+   0.021172858608307032,
+   -0.004508166719674994,
+   -0.0034067872191235332,
+   -0.005143927931180195,
+   0.009920506402639404,
+   -0.0062961846072361605,
+   -0.0017415222506444034
+  ],
+  [
+   -0.02126761331552078,
+   0.004331166762105237,
+   0.004724605507035323,
+   0.007486465021620162,
+   -0.0098429909778351,
+   0.007670732026697838,
+   0.0022024398399333456
+  ],
+  [
+   -0.00801380903402392,
+   0.0038424327782515394,
+   -0.0026894911029624255,
+   0.00048441759120884664,
+   -0.0008753602178396755,
+   0.005671652270532561,
+   -7.276639012688407e-05
+  ],
+  [
+   -0.008381809019128827,
+   0.004473048409751591,
+   -0.0008246221326371067,
+   0.001815058485393338,
+   -0.0032035561186865256,
+   0.006083438366467665,
+   0.0007746676799866535
+  ],
+  [
+   0.010639148872402186,
+   -0.005039075461166942,
+   0.001678706750440996,
+   -0.001155966477228175,
+   0.003381305876592418,
+   -0.007558515684047654,
+   -0.0003059314957425466
+  ],
+  [
+   0.0017713817401803326,
+   -0.0007250623582097122,
+   -0.0005173980320420119,
+   6.871921911633452e-05,
+   -0.00039427361491858534,
+   0.0017185780072683388,
+   -0.0007348049622517543
+  ],
+  [
+   0.0017713817401803326,
+   -0.0007250623582097122,
+   -0.0005173980320420154,
+   6.871921911633105e-05,
+   -0.0003942736149185871,
+   0.0017185780072683388,
+   -0.0007348049622517561
+  ],
+  [
+   -0.008013809034023857,
+   0.0038424327782515325,
+   -0.0026894911029624463,
+   0.0004844175912088258,
+   -0.0008753602178396686,
+   0.005671652270532526,
+   -7.276639012685632e-05
+  ],
+  [
+   -0.008381809019128793,
+   0.004473048409751584,
+   -0.0008246221326371136,
+   0.001815058485393331,
+   -0.0032035561186865083,
+   0.00608343836646769,
+   0.0007746676799866604
+  ],
+  [
+   0.010639148872402165,
+   -0.005039075461166928,
+   0.0016787067504409892,
+   -0.001155966477228175,
+   0.003381305876592411,
+   -0.0075585156840476675,
+   -0.00030593149574253964
+  ],
+  [
+   0.0017713817401803344,
+   -0.0007250623582097156,
+   -0.0005173980320420119,
+   6.871921911633279e-05,
+   -0.0003942736149185871,
+   0.0017185780072683475,
+   -0.0007348049622517561
+  ],
+  [
+   0.0017713817401803361,
+   -0.0007250623582097139,
+   -0.0005173980320420102,
+   6.871921911633452e-05,
+   -0.00039427361491858534,
+   0.0017185780072683492,
+   -0.0007348049622517561
+  ],
+  [
+   0.004744661376829405,
+   -0.002925621194853817,
+   0.002427659212686697,
+   -0.00010958728839261314,
+   0.0014571371398870783,
+   -0.003356827538645045,
+   -0.00029265599652164576
+  ]
+ ],
+ "half_range": [
+  0.048618624719143924,
+  5.1042566324995995e-17,
+  0.06750686852764447,
+  0.09052369951432153,
+  1.6460733033869663e-16,
+  0.06694785461955044,
+  0.054099610927846264,
+  1.768166364471946e-16,
+  0.077151881239058,
+  0.021304926568183103,
+  3.95374018648794e-17,
+  0.0037925755510075706,
+  0.0533920058954095,
+  0.04857341454401002,
+  0.04186373803465726,
+  0.04382893838445343,
+  0.017972811944239556,
+  0.01960817498425439,
+  0.023915293178984887,
+  0.0045300212936415785,
+  0.004530021293641579,
+  0.017972811944239452,
+  0.019608174984254358,
+  0.023915293178984862,
+  0.0045300212936415915,
+  0.004530021293641593,
+  0.01168353285159746
+ ],
+ "label": "uncalibrated, trend only",
+ "label_reasons": [
+  "no measured ring has been loaded"
+ ],
+ "wall": 1320.2440540790558,
+ "finished": 1798070622.4234226
+}

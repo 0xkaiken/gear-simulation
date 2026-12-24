@@ -1,0 +1,96 @@
+# ringsim: tooth-gap induction hardening of slewing bearing rings
+
+**Every result is uncalibrated, trend only.** No measured part has been loaded.
+
+Phase 1 covers one tooth gap: moving coil, following spray, phases, hardness and hardened depth.
+Phase 2 adds stress and the change in size and shape of the whole ring.
+Phase 3 adds calibration against measured rings.
+Phase 4 adds the interface with 3D view and reports: double-click `start_app.bat`. See `app/README.md`.
+
+## Use on Windows
+
+1. Double-click `setup.bat` once. It needs Python 3.10 or newer and internet access for the packages.
+2. Double-click `run_tests.bat`. It writes `test_report.txt`.
+3. Double-click `run_phase1.bat` for hardened depth. It reads `case.json` and writes figures and tables to `results`.
+4. Double-click `run_phase2.bat` for the ring's change in size and shape. It writes to `results_ring` and adds the
+   ring settings (`setup`, `ring_mesh`) to `case.json` the first time.
+5. Double-click `run_phase3.bat` for calibration. The first time it makes `rings\R1` with an empty `measurements.csv`.
+
+`setup.bat` must be run again after an update that needs new packages. Phase 2 needs `pypardiso`, which brings Intel's MKL library.
+
+Change any input in `case.json` with a text editor. `process_units` in that file lists units and allowed ranges.
+Set `gear_location` to `C` (internal), `De` or `A`. `material.name` can be `42CrMo4 Q+T`, `42CrMo4 normalized`,
+`C45 Q+T`, `C45 normalized` or `50Mn normalized`. Any material value can be replaced under `material.overrides`.
+
+`mesh.h` sets the mesh: 1.4 for everyday runs, 1.0 or 0.7 for a check (each step finer takes several times longer).
+`mesh.dt` is the time step in seconds.
+
+`ring_mesh.h` sets the mesh of the ring calculation: 5 for a quick comparison, 3 for everyday runs, 2.5 for a check.
+It refines the tooth section, the depth below the surface and the height along the scan together. Example ring, five full runs
+fitted against the mesh size; run times on a laptop with an Intel i5-12450H:
+
+| `h` | Time | Estimated error left: C, DL, Di | Flatness | Pitch deviation |
+|---|---|---|---|---|
+| 6 | 3 min | 6 to 9 % | 22 % | 38 % |
+| 5 | 4 min | 4 to 6 % | 15 % | 26 % |
+| 4 | 9 min | 3 to 4 % | 10 % | 17 % |
+| 3 | 22 min | 1 to 2 % | 5 % | 9 % |
+
+Coarser meshes give too small changes (Di: too large). On top of this the results scatter by 2 to 4 % from mesh to mesh, warp by
+4 to 7 %, because the edge of the hardened layer is thinner than a cell. The interface includes both in its ranges.
+
+`ringsim/fields.py` saves all 3D results of a run in one `.npz` file; its first lines describe the content.
+
+Keep real dimensions, recipes and measurements out of folders that Claude can read.
+
+## Calibration
+
+One folder per ring under `rings`: `case.json` holds that ring's size, steel and recipe as run, `measurements.csv` the
+readings before and after hardening. Excel can edit the CSV; decimal commas and points both work. Leave out what you did not
+measure. Rows that cannot be right are left out and listed with the reason.
+
+- `python -m ringsim.run_calibrate check rings` reads the files and lists problems. It takes a second.
+- `python -m ringsim.run_calibrate fit rings --out calibration.json` fits the model. Allow several hours: about 8 coarse runs
+  per ring and about 5 full ones (it stops when the values settle, at the latest after 8). Finished runs are kept in `calibration_runs`, so a stopped fit goes on where it was.
+- `python -m ringsim.run_ring case.json --calibration calibration.json --range` uses it on a design and adds a 90 % range.
+  `--range` also works without a calibration, but then covers only uncertain inputs, not errors of the model.
+
+Seven values can move, each within a stated prior: thermal expansion, strength of the unhardened steel, martensite volume,
+transformation plasticity, peak temperature, root to flank heat, and quench strength. The report says which of them the rings
+really determine. Every ring is also predicted from a fit that did not include it; that error sets the range.
+
+The label changes to "calibrated" only with at least 3 real rings, an error of 30 % or less on rings left out, the same
+mesh, and a design close to the measured ones in gear location, steel, order of gaps, module, size, height and recipe.
+The limits of 3 rings, 30 %, the closeness and the priors marked "assumed" in `calibrate.py` are the developer's choice.
+Pitch deviations and surface temperature can be written down but are not used in the fit.
+
+## What the model does
+
+- One full tooth pitch, from the middle of the heated gap to the middle of the next one, over the ring height.
+- Heat is placed in the steel by a skin-depth formula that depends on temperature and field strength. It is not a full
+  electromagnetic coil calculation: coil shape enters through root and flank weights, coverage and coil length.
+- `control: "temperature"` finds the power that holds the target peak temperature. `control: "power"` uses `coil_power`.
+- Austenite on heating, ferrite, pearlite and bainite on cooling by JMAK with the additivity rule, martensite by Koistinen-Marburger.
+- Hardness by Maynier's formulas, weighted by phase fractions.
+
+### Ring distortion
+
+- Only the tooth gap is heated: root and flanks, up to `coverage` of the profile. The ring itself only receives conducted heat.
+- Two gaps are calculated one after the other, the second next to an already hardened one. Stress model: elastic-plastic with
+  isotropic hardening, transformation strain, transformation plasticity and tempering of the neighbour. The rest of the ring
+  resists with its own stiffness.
+- The permanent strain of these gaps is placed in every pitch in the chosen order, `sequential` or `skip`, and the 360 degree
+  ring is released and measured. Diameters are the mean of opposite points; flatness is peak to valley after levelling.
+- `prior_hoop_stress` sets stress already in the ring from turning or rolling. `tempering` adds a furnace temper.
+- `fixture_stiffness` is the axial stiffness of the clamps, spread evenly over the drawing's upper face. Single clamps at
+  fixed positions are not modelled yet.
+
+## Known limits
+
+- The first and last gaps are treated like all others. Heat left over from more than one gap back is not included.
+- Bolt holes lower the stiffness of the flange. They are not meshed, so local distortion between holes is not shown.
+- Balls and the second ring are left out: the ring is calculated alone.
+- Creep during tempering is not included.
+- Clamp stiffness is not fitted. Enter it per ring in `setup`.
+- The default ring and recipe are placeholders inside published ranges.
+- Sources were read as automatic summaries. Check a number against the original before relying on it.
