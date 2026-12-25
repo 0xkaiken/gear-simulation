@@ -9,7 +9,7 @@ KINDS = {"C": "Internal gear", "A": "External gear on the body", "De": "External
 START = {"C": dict(module=14.0, teeth=68, face=54.0, wall=56.5, shoulder=10.0, depth=50.0), "A": dict(module=8.0, teeth=148, face=54.0, wall=32.0, shoulder=10.0, depth=30.0),
          "De": dict(module=8.0, teeth=148, face=10.0, wall=32.0, shoulder=54.0, depth=12.0)}
 # settings that the calculation needs but that do not change the hardened gear noticeably; kept at their standard value and off the page
-HIDDEN = {"emissivity", "air_htc", "initial_grain", "end_quench_time"}
+HIDDEN = {"emissivity", "air_htc", "end_quench_time", "quench_length"}
 
 
 def radii(module, teeth, internal, addendum=1.0, dedendum=1.25):

@@ -68,7 +68,7 @@
  "ring_mesh": {
   "h": 3.0,
   "dt": 0.1,
-  "h_ring": 3.0
+  "h_ring": 3.5
  },
  "spread": true,
  "preset": "External gear on a flange, module 8"

@@ -1,629 +1,629 @@
 {
- "about": "Reference ring: placeholder internal gear, module 14, 42CrMo4 Q+T. relative: 90 % half range / value. mesh: Mesh error of the ring result, example ring (module 14 inner gear), solver 0.4.0, time step 0.1 s. For each quantity a straight line in h squared was fitted to five full runs. correction: share of the result to add so that it matches the estimated value of an infinitely fine mesh. scatter: half-width of the 90 % range around that value, as a share of it; it holds the scatter of the runs around the line (Student t, 3 degrees of freedom) and half of the difference to a line in h instead of h squared. Taken over to other rings, this is an estimate.",
- "solver": "0.4.0",
+ "about": "Reference ring: placeholder internal gear, module 14, 42CrMo4 Q+T. relative: 90 % half range / value. mesh: Mesh error of the ring result, example ring (module 14 inner gear), solver 0.5.0 (hexahedra, first cell 0.27 h), time step 0.1 s. For each quantity a straight line in h squared was fitted to five full runs. correction: share of the result to add so that it matches the estimated value of an infinitely fine mesh. scatter: half-width of the 90 % range around that value, as a share of it: scatter of the runs around the line (Student t, 3 degrees of freedom) plus half of the difference to a line in h instead of h squared. Taken over to other rings, this is an estimate.",
+ "solver": "0.5.0",
  "mesh": {
   "C, tooth-tip diameter of the bore gear: mean change": {
-   "6": {
-    "correction": 0.0683,
-    "scatter": 0.0656
-   },
-   "5": {
-    "correction": 0.0464,
-    "scatter": 0.0656
-   },
    "4": {
-    "correction": 0.0292,
-    "scatter": 0.0656
+    "correction": 0.0361,
+    "scatter": 0.1044
+   },
+   "3.5": {
+    "correction": 0.0274,
+    "scatter": 0.1044
    },
    "3": {
-    "correction": 0.0162,
-    "scatter": 0.0656
+    "correction": 0.02,
+    "scatter": 0.1044
    },
    "2.5": {
-    "correction": 0.0112,
-    "scatter": 0.0656
+    "correction": 0.0138,
+    "scatter": 0.1044
+   },
+   "2": {
+    "correction": 0.0088,
+    "scatter": 0.1044
    }
   },
   "C, tooth-tip diameter of the bore gear: ovality": {
-   "6": {
-    "correction": 0.5686,
-    "scatter": 0.0832
-   },
-   "5": {
-    "correction": 0.3364,
-    "scatter": 0.0832
-   },
    "4": {
-    "correction": 0.1921,
-    "scatter": 0.0832
+    "correction": 0.3254,
+    "scatter": 0.1124
+   },
+   "3.5": {
+    "correction": 0.2315,
+    "scatter": 0.1124
    },
    "3": {
-    "correction": 0.0997,
-    "scatter": 0.0832
+    "correction": 0.1602,
+    "scatter": 0.1124
    },
    "2.5": {
-    "correction": 0.0672,
-    "scatter": 0.0832
+    "correction": 0.1061,
+    "scatter": 0.1124
+   },
+   "2": {
+    "correction": 0.0654,
+    "scatter": 0.1124
    }
   },
   "C, tooth-tip diameter of the bore gear: taper": {
-   "6": {
-    "correction": 0.2006,
-    "scatter": 0.0702
-   },
-   "5": {
-    "correction": 0.1312,
-    "scatter": 0.0702
-   },
    "4": {
-    "correction": 0.0802,
-    "scatter": 0.0702
+    "correction": 0.1251,
+    "scatter": 0.1355
+   },
+   "3.5": {
+    "correction": 0.0931,
+    "scatter": 0.1355
    },
    "3": {
-    "correction": 0.0436,
-    "scatter": 0.0702
+    "correction": 0.0667,
+    "scatter": 0.1355
    },
    "2.5": {
-    "correction": 0.0299,
-    "scatter": 0.0702
+    "correction": 0.0454,
+    "scatter": 0.1355
+   },
+   "2": {
+    "correction": 0.0286,
+    "scatter": 0.1355
    }
   },
   "Root diameter of the gear: mean change": {
-   "6": {
-    "correction": 0.134,
-    "scatter": 0.051
-   },
-   "5": {
-    "correction": 0.0894,
-    "scatter": 0.051
-   },
    "4": {
-    "correction": 0.0554,
-    "scatter": 0.051
+    "correction": 0.1052,
+    "scatter": 0.0895
+   },
+   "3.5": {
+    "correction": 0.0786,
+    "scatter": 0.0895
    },
    "3": {
-    "correction": 0.0304,
-    "scatter": 0.051
+    "correction": 0.0566,
+    "scatter": 0.0895
    },
    "2.5": {
-    "correction": 0.0209,
-    "scatter": 0.051
+    "correction": 0.0386,
+    "scatter": 0.0895
+   },
+   "2": {
+    "correction": 0.0244,
+    "scatter": 0.0895
    }
   },
   "Root diameter of the gear: ovality": {
-   "6": {
-    "correction": 0.5652,
-    "scatter": 0.0829
-   },
-   "5": {
-    "correction": 0.3347,
-    "scatter": 0.0829
-   },
    "4": {
-    "correction": 0.1912,
-    "scatter": 0.0829
+    "correction": 0.3233,
+    "scatter": 0.1126
+   },
+   "3.5": {
+    "correction": 0.2301,
+    "scatter": 0.1126
    },
    "3": {
-    "correction": 0.0992,
-    "scatter": 0.0829
+    "correction": 0.1593,
+    "scatter": 0.1126
    },
    "2.5": {
-    "correction": 0.0669,
-    "scatter": 0.0829
+    "correction": 0.1055,
+    "scatter": 0.1126
+   },
+   "2": {
+    "correction": 0.0651,
+    "scatter": 0.1126
    }
   },
   "Root diameter of the gear: taper": {
-   "6": {
-    "correction": 0.3495,
-    "scatter": 0.097
-   },
-   "5": {
-    "correction": 0.2193,
-    "scatter": 0.097
-   },
    "4": {
-    "correction": 0.1301,
-    "scatter": 0.097
+    "correction": 0.2408,
+    "scatter": 0.1414
+   },
+   "3.5": {
+    "correction": 0.1745,
+    "scatter": 0.1414
    },
    "3": {
-    "correction": 0.0692,
-    "scatter": 0.097
+    "correction": 0.1225,
+    "scatter": 0.1414
    },
    "2.5": {
-    "correction": 0.0471,
-    "scatter": 0.097
+    "correction": 0.082,
+    "scatter": 0.1414
+   },
+   "2": {
+    "correction": 0.051,
+    "scatter": 0.1414
    }
   },
   "DL, at the raceway: mean change": {
-   "6": {
-    "correction": 0.0948,
-    "scatter": 0.045
-   },
-   "5": {
-    "correction": 0.064,
-    "scatter": 0.045
-   },
    "4": {
-    "correction": 0.04,
-    "scatter": 0.045
+    "correction": 0.0746,
+    "scatter": 0.082
+   },
+   "3.5": {
+    "correction": 0.0561,
+    "scatter": 0.082
    },
    "3": {
-    "correction": 0.0221,
-    "scatter": 0.045
+    "correction": 0.0406,
+    "scatter": 0.082
    },
    "2.5": {
-    "correction": 0.0153,
-    "scatter": 0.045
+    "correction": 0.0279,
+    "scatter": 0.082
+   },
+   "2": {
+    "correction": 0.0177,
+    "scatter": 0.082
    }
   },
   "DL, at the raceway: ovality": {
-   "6": {
-    "correction": 0.5304,
-    "scatter": 0.0803
-   },
-   "5": {
-    "correction": 0.317,
-    "scatter": 0.0803
-   },
    "4": {
-    "correction": 0.1821,
-    "scatter": 0.0803
+    "correction": 0.3072,
+    "scatter": 0.1083
+   },
+   "3.5": {
+    "correction": 0.2194,
+    "scatter": 0.1083
    },
    "3": {
-    "correction": 0.0949,
-    "scatter": 0.0803
+    "correction": 0.1523,
+    "scatter": 0.1083
    },
    "2.5": {
-    "correction": 0.064,
-    "scatter": 0.0803
+    "correction": 0.1011,
+    "scatter": 0.1083
+   },
+   "2": {
+    "correction": 0.0624,
+    "scatter": 0.1083
    }
   },
   "DL, at the raceway: taper": {
-   "6": {
-    "correction": 0.2874,
-    "scatter": 0.0784
-   },
-   "5": {
-    "correction": 0.1835,
-    "scatter": 0.0784
-   },
    "4": {
-    "correction": 0.1101,
-    "scatter": 0.0784
+    "correction": 0.2106,
+    "scatter": 0.1453
+   },
+   "3.5": {
+    "correction": 0.1537,
+    "scatter": 0.1453
    },
    "3": {
-    "correction": 0.0591,
-    "scatter": 0.0784
+    "correction": 0.1085,
+    "scatter": 0.1453
    },
    "2.5": {
-    "correction": 0.0403,
-    "scatter": 0.0784
+    "correction": 0.0729,
+    "scatter": 0.1453
+   },
+   "2": {
+    "correction": 0.0455,
+    "scatter": 0.1453
    }
   },
   "Di, flange inner diameter: mean change": {
-   "6": {
-    "correction": -0.0673,
-    "scatter": 0.0348
-   },
-   "5": {
-    "correction": -0.0477,
-    "scatter": 0.0348
-   },
    "4": {
-    "correction": -0.0311,
-    "scatter": 0.0348
+    "correction": -0.0244,
+    "scatter": 0.0361
+   },
+   "3.5": {
+    "correction": -0.0188,
+    "scatter": 0.0361
    },
    "3": {
-    "correction": -0.0177,
-    "scatter": 0.0348
+    "correction": -0.0139,
+    "scatter": 0.0361
    },
    "2.5": {
-    "correction": -0.0124,
-    "scatter": 0.0348
+    "correction": -0.0097,
+    "scatter": 0.0361
+   },
+   "2": {
+    "correction": -0.0062,
+    "scatter": 0.0361
    }
   },
   "Di, flange inner diameter: ovality": {
-   "6": {
-    "correction": 0.5125,
-    "scatter": 0.1594
-   },
-   "5": {
-    "correction": 0.3077,
-    "scatter": 0.1594
-   },
    "4": {
-    "correction": 0.1773,
-    "scatter": 0.1594
+    "correction": 0.3103,
+    "scatter": 0.1389
+   },
+   "3.5": {
+    "correction": 0.2214,
+    "scatter": 0.1389
    },
    "3": {
-    "correction": 0.0926,
-    "scatter": 0.1594
+    "correction": 0.1537,
+    "scatter": 0.1389
    },
    "2.5": {
-    "correction": 0.0625,
-    "scatter": 0.1594
+    "correction": 0.1019,
+    "scatter": 0.1389
+   },
+   "2": {
+    "correction": 0.0629,
+    "scatter": 0.1389
    }
   },
   "Di, flange inner diameter: taper": {
-   "6": {
-    "correction": 0.3664,
-    "scatter": 0.4862
-   },
-   "5": {
-    "correction": 0.2288,
-    "scatter": 0.4862
-   },
    "4": {
-    "correction": 0.1353,
-    "scatter": 0.4862
+    "correction": 0.2208,
+    "scatter": 0.7134
+   },
+   "3.5": {
+    "correction": 0.1607,
+    "scatter": 0.7134
    },
    "3": {
-    "correction": 0.0719,
-    "scatter": 0.4862
+    "correction": 0.1133,
+    "scatter": 0.7134
    },
    "2.5": {
-    "correction": 0.0488,
-    "scatter": 0.4862
+    "correction": 0.076,
+    "scatter": 0.7134
+   },
+   "2": {
+    "correction": 0.0474,
+    "scatter": 0.7134
    }
   },
   "Flatness of the upper face": {
-   "6": {
-    "correction": 0.2814,
-    "scatter": 0.0754
-   },
-   "5": {
-    "correction": 0.1799,
-    "scatter": 0.0754
-   },
    "4": {
-    "correction": 0.1082,
-    "scatter": 0.0754
+    "correction": 0.2347,
+    "scatter": 0.1505
+   },
+   "3.5": {
+    "correction": 0.1703,
+    "scatter": 0.1505
    },
    "3": {
-    "correction": 0.0581,
-    "scatter": 0.0754
+    "correction": 0.1197,
+    "scatter": 0.1505
    },
    "2.5": {
-    "correction": 0.0396,
-    "scatter": 0.0754
+    "correction": 0.0802,
+    "scatter": 0.1505
+   },
+   "2": {
+    "correction": 0.0499,
+    "scatter": 0.1505
    }
   },
   "Axial warp of the upper face": {
-   "6": {
-    "correction": 0.1401,
-    "scatter": 0.0879
-   },
-   "5": {
-    "correction": 0.0933,
-    "scatter": 0.0879
-   },
    "4": {
-    "correction": 0.0578,
-    "scatter": 0.0879
+    "correction": 0.2496,
+    "scatter": 0.1862
+   },
+   "3.5": {
+    "correction": 0.1806,
+    "scatter": 0.1862
    },
    "3": {
-    "correction": 0.0317,
-    "scatter": 0.0879
+    "correction": 0.1266,
+    "scatter": 0.1862
    },
    "2.5": {
-    "correction": 0.0218,
-    "scatter": 0.0879
+    "correction": 0.0846,
+    "scatter": 0.1862
+   },
+   "2": {
+    "correction": 0.0526,
+    "scatter": 0.1862
    }
   },
   "Flatness of the lower face": {
-   "6": {
-    "correction": 0.321,
-    "scatter": 0.1502
-   },
-   "5": {
-    "correction": 0.203,
-    "scatter": 0.1502
-   },
    "4": {
-    "correction": 0.1211,
-    "scatter": 0.1502
+    "correction": 0.1987,
+    "scatter": 0.2521
+   },
+   "3.5": {
+    "correction": 0.1454,
+    "scatter": 0.2521
    },
    "3": {
-    "correction": 0.0647,
-    "scatter": 0.1502
+    "correction": 0.1028,
+    "scatter": 0.2521
    },
    "2.5": {
-    "correction": 0.044,
-    "scatter": 0.1502
+    "correction": 0.0692,
+    "scatter": 0.2521
+   },
+   "2": {
+    "correction": 0.0432,
+    "scatter": 0.2521
    }
   },
   "Axial warp of the lower face": {
-   "6": {
-    "correction": 0.0224,
-    "scatter": 0.153
-   },
-   "5": {
-    "correction": 0.0155,
-    "scatter": 0.153
-   },
    "4": {
-    "correction": 0.0098,
-    "scatter": 0.153
+    "correction": 0.1895,
+    "scatter": 0.2944
+   },
+   "3.5": {
+    "correction": 0.1389,
+    "scatter": 0.2944
    },
    "3": {
-    "correction": 0.0055,
-    "scatter": 0.153
+    "correction": 0.0984,
+    "scatter": 0.2944
    },
    "2.5": {
-    "correction": 0.0038,
-    "scatter": 0.153
+    "correction": 0.0664,
+    "scatter": 0.2944
+   },
+   "2": {
+    "correction": 0.0415,
+    "scatter": 0.2944
    }
   },
   "Profile slope, left flank: mean": {
-   "6": {
-    "correction": 0.1491,
-    "scatter": 0.0591
-   },
-   "5": {
-    "correction": 0.0991,
-    "scatter": 0.0591
-   },
    "4": {
-    "correction": 0.0612,
-    "scatter": 0.0591
+    "correction": 0.2517,
+    "scatter": 0.1624
+   },
+   "3.5": {
+    "correction": 0.182,
+    "scatter": 0.1624
    },
    "3": {
-    "correction": 0.0335,
-    "scatter": 0.0591
+    "correction": 0.1276,
+    "scatter": 0.1624
    },
    "2.5": {
-    "correction": 0.0231,
-    "scatter": 0.0591
+    "correction": 0.0853,
+    "scatter": 0.1624
+   },
+   "2": {
+    "correction": 0.0529,
+    "scatter": 0.1624
    }
   },
   "Lead slope, left flank: mean": {
-   "6": {
-    "correction": 0.429,
-    "scatter": 0.1411
-   },
-   "5": {
-    "correction": 0.2634,
-    "scatter": 0.1411
-   },
    "4": {
-    "correction": 0.154,
-    "scatter": 0.1411
+    "correction": 0.3897,
+    "scatter": 0.0965
+   },
+   "3.5": {
+    "correction": 0.2734,
+    "scatter": 0.0965
    },
    "3": {
-    "correction": 0.0811,
-    "scatter": 0.1411
+    "correction": 0.1873,
+    "scatter": 0.0965
    },
    "2.5": {
-    "correction": 0.055,
-    "scatter": 0.1411
+    "correction": 0.123,
+    "scatter": 0.0965
+   },
+   "2": {
+    "correction": 0.0754,
+    "scatter": 0.0965
    }
   },
   "Lead range, left flank: largest": {
-   "6": {
-    "correction": 0.1317,
-    "scatter": 0.0542
-   },
-   "5": {
-    "correction": 0.0879,
-    "scatter": 0.0542
-   },
    "4": {
-    "correction": 0.0545,
-    "scatter": 0.0542
+    "correction": 0.1652,
+    "scatter": 0.078
+   },
+   "3.5": {
+    "correction": 0.1218,
+    "scatter": 0.078
    },
    "3": {
-    "correction": 0.03,
-    "scatter": 0.0542
+    "correction": 0.0867,
+    "scatter": 0.078
    },
    "2.5": {
-    "correction": 0.0206,
-    "scatter": 0.0542
+    "correction": 0.0586,
+    "scatter": 0.078
+   },
+   "2": {
+    "correction": 0.0368,
+    "scatter": 0.078
    }
   },
   "Single pitch deviation, left flanks: largest": {
-   "6": {
-    "correction": 0.6077,
-    "scatter": 0.0892
-   },
-   "5": {
-    "correction": 0.3559,
-    "scatter": 0.0892
-   },
    "4": {
-    "correction": 0.2019,
-    "scatter": 0.0892
+    "correction": 0.4923,
+    "scatter": 0.168
+   },
+   "3.5": {
+    "correction": 0.338,
+    "scatter": 0.168
    },
    "3": {
-    "correction": 0.1044,
-    "scatter": 0.0892
+    "correction": 0.2279,
+    "scatter": 0.168
    },
    "2.5": {
-    "correction": 0.0702,
-    "scatter": 0.0892
+    "correction": 0.1479,
+    "scatter": 0.168
+   },
+   "2": {
+    "correction": 0.0899,
+    "scatter": 0.168
    }
   },
   "Total pitch deviation, left flanks": {
-   "6": {
-    "correction": 0.5983,
-    "scatter": 0.0873
-   },
-   "5": {
-    "correction": 0.3513,
-    "scatter": 0.0873
-   },
    "4": {
-    "correction": 0.1996,
-    "scatter": 0.0873
+    "correction": 0.4622,
+    "scatter": 0.1564
+   },
+   "3.5": {
+    "correction": 0.3193,
+    "scatter": 0.1564
    },
    "3": {
-    "correction": 0.1032,
-    "scatter": 0.0873
+    "correction": 0.2163,
+    "scatter": 0.1564
    },
    "2.5": {
-    "correction": 0.0695,
-    "scatter": 0.0873
+    "correction": 0.1409,
+    "scatter": 0.1564
+   },
+   "2": {
+    "correction": 0.0858,
+    "scatter": 0.1564
    }
   },
   "Profile slope, right flank: mean": {
-   "6": {
-    "correction": 0.3036,
-    "scatter": 0.0726
-   },
-   "5": {
-    "correction": 0.1929,
-    "scatter": 0.0726
-   },
    "4": {
-    "correction": 0.1155,
-    "scatter": 0.0726
+    "correction": 0.3833,
+    "scatter": 0.1705
+   },
+   "3.5": {
+    "correction": 0.2693,
+    "scatter": 0.1705
    },
    "3": {
-    "correction": 0.0618,
-    "scatter": 0.0726
+    "correction": 0.1846,
+    "scatter": 0.1705
    },
    "2.5": {
-    "correction": 0.0421,
-    "scatter": 0.0726
+    "correction": 0.1214,
+    "scatter": 0.1705
+   },
+   "2": {
+    "correction": 0.0744,
+    "scatter": 0.1705
    }
   },
   "Lead slope, right flank: mean": {
-   "6": {
-    "correction": 0.2538,
-    "scatter": 0.2092
-   },
-   "5": {
-    "correction": 0.1635,
-    "scatter": 0.2092
-   },
    "4": {
-    "correction": 0.0989,
-    "scatter": 0.2092
+    "correction": 0.2627,
+    "scatter": 0.1034
+   },
+   "3.5": {
+    "correction": 0.1894,
+    "scatter": 0.1034
    },
    "3": {
-    "correction": 0.0533,
-    "scatter": 0.2092
+    "correction": 0.1325,
+    "scatter": 0.1034
    },
    "2.5": {
-    "correction": 0.0364,
-    "scatter": 0.2092
+    "correction": 0.0884,
+    "scatter": 0.1034
+   },
+   "2": {
+    "correction": 0.0549,
+    "scatter": 0.1034
    }
   },
   "Lead range, right flank: largest": {
-   "6": {
-    "correction": 0.1165,
-    "scatter": 0.0577
-   },
-   "5": {
-    "correction": 0.0781,
-    "scatter": 0.0577
-   },
    "4": {
-    "correction": 0.0486,
-    "scatter": 0.0577
+    "correction": 0.157,
+    "scatter": 0.0765
+   },
+   "3.5": {
+    "correction": 0.1159,
+    "scatter": 0.0765
    },
    "3": {
-    "correction": 0.0268,
-    "scatter": 0.0577
+    "correction": 0.0826,
+    "scatter": 0.0765
    },
    "2.5": {
-    "correction": 0.0185,
-    "scatter": 0.0577
+    "correction": 0.056,
+    "scatter": 0.0765
+   },
+   "2": {
+    "correction": 0.0351,
+    "scatter": 0.0765
    }
   },
   "Single pitch deviation, right flanks: largest": {
-   "6": {
-    "correction": 0.6077,
-    "scatter": 0.0892
-   },
-   "5": {
-    "correction": 0.3559,
-    "scatter": 0.0892
-   },
    "4": {
-    "correction": 0.2019,
-    "scatter": 0.0892
+    "correction": 0.4923,
+    "scatter": 0.168
+   },
+   "3.5": {
+    "correction": 0.338,
+    "scatter": 0.168
    },
    "3": {
-    "correction": 0.1044,
-    "scatter": 0.0892
+    "correction": 0.2279,
+    "scatter": 0.168
    },
    "2.5": {
-    "correction": 0.0702,
-    "scatter": 0.0892
+    "correction": 0.1479,
+    "scatter": 0.168
+   },
+   "2": {
+    "correction": 0.0899,
+    "scatter": 0.168
    }
   },
   "Total pitch deviation, right flanks": {
-   "6": {
-    "correction": 0.5983,
-    "scatter": 0.0873
-   },
-   "5": {
-    "correction": 0.3513,
-    "scatter": 0.0873
-   },
    "4": {
-    "correction": 0.1996,
-    "scatter": 0.0873
+    "correction": 0.4622,
+    "scatter": 0.1564
+   },
+   "3.5": {
+    "correction": 0.3193,
+    "scatter": 0.1564
    },
    "3": {
-    "correction": 0.1032,
-    "scatter": 0.0873
+    "correction": 0.2163,
+    "scatter": 0.1564
    },
    "2.5": {
-    "correction": 0.0695,
-    "scatter": 0.0873
+    "correction": 0.1409,
+    "scatter": 0.1564
+   },
+   "2": {
+    "correction": 0.0858,
+    "scatter": 0.1564
    }
   },
   "Tooth thickness at the pitch circle: mean change": {
-   "6": {
-    "correction": 0.4368,
-    "scatter": 0.0702
-   },
-   "5": {
-    "correction": 0.2676,
-    "scatter": 0.0702
-   },
    "4": {
-    "correction": 0.1562,
-    "scatter": 0.0702
+    "correction": 0.4754,
+    "scatter": 0.153
+   },
+   "3.5": {
+    "correction": 0.3275,
+    "scatter": 0.153
    },
    "3": {
-    "correction": 0.0822,
-    "scatter": 0.0702
+    "correction": 0.2214,
+    "scatter": 0.153
    },
    "2.5": {
-    "correction": 0.0557,
-    "scatter": 0.0702
+    "correction": 0.144,
+    "scatter": 0.153
+   },
+   "2": {
+    "correction": 0.0876,
+    "scatter": 0.153
    }
   }
  },
  "relative": {
-  "C, tooth-tip diameter of the bore gear: mean change": 0.287094976411985,
-  "C, tooth-tip diameter of the bore gear: ovality": 0.45478366966817785,
-  "C, tooth-tip diameter of the bore gear: taper": 0.33001980112657636,
-  "Root diameter of the gear: mean change": 0.2719439169867711,
-  "Root diameter of the gear: ovality": 0.45696977527887406,
-  "Root diameter of the gear: taper": 0.32558763918814415,
-  "DL, at the raceway: mean change": 0.2860853288928403,
-  "DL, at the raceway: ovality": 0.45289039257274427,
-  "DL, at the raceway: taper": 0.33088038743181863,
-  "Di, flange inner diameter: mean change": 0.2468114084862803,
-  "Di, flange inner diameter: ovality": 0.7236681379430225,
-  "Di, flange inner diameter: taper": 0.569968805135652,
-  "Flatness of the upper face": 0.3357266777227084,
-  "Axial warp of the upper face": 0.33554800621921566,
-  "Flatness of the lower face": 0.2961729969593497,
-  "Axial warp of the lower face": 0.39443930522724197,
-  "Profile slope, left flank: mean": 0.34883331632260767,
-  "Lead slope, left flank: mean": 0.35323984586716556,
-  "Lead range, left flank: largest": 0.3498306099544887,
-  "Single pitch deviation, left flanks: largest": 0.3878309459570066,
-  "Total pitch deviation, left flanks": 0.3837770062014257,
-  "Profile slope, right flank: mean": 0.2688139556266507,
-  "Lead slope, right flank: mean": 0.45553773023010496,
-  "Lead range, right flank: largest": 0.34516544252761533,
-  "Single pitch deviation, right flanks: largest": 0.3878309459570072,
-  "Total pitch deviation, right flanks": 0.383777006201426,
-  "Tooth thickness at the pitch circle: mean change": 0.31251785574289076
+  "C, tooth-tip diameter of the bore gear: mean change": 0.29196692440385885,
+  "C, tooth-tip diameter of the bore gear: ovality": 0.5531683095300963,
+  "C, tooth-tip diameter of the bore gear: taper": 0.31913838694812174,
+  "Root diameter of the gear: mean change": 0.2574621596174519,
+  "Root diameter of the gear: ovality": 0.5527080175020612,
+  "Root diameter of the gear: taper": 0.36087399569798423,
+  "DL, at the raceway: mean change": 0.2736684520303579,
+  "DL, at the raceway: ovality": 0.5563018684366006,
+  "DL, at the raceway: taper": 0.3197961737852915,
+  "Di, flange inner diameter: mean change": 0.23343204574811535,
+  "Di, flange inner diameter: ovality": 0.6935976737065388,
+  "Di, flange inner diameter: taper": 0.6933464202868846,
+  "Flatness of the upper face": 0.33225501470145463,
+  "Axial warp of the upper face": 0.32849162948297894,
+  "Flatness of the lower face": 0.3904210917497073,
+  "Axial warp of the lower face": 0.37674992177842814,
+  "Profile slope, left flank: mean": 0.23587080957714843,
+  "Lead slope, left flank: mean": 0.3821121824343525,
+  "Lead range, left flank: largest": 0.3219201331211569,
+  "Single pitch deviation, left flanks: largest": 0.823893777901747,
+  "Total pitch deviation, left flanks": 0.7380155407072236,
+  "Profile slope, right flank: mean": 0.33498418599476193,
+  "Lead slope, right flank: mean": 0.5948827680409491,
+  "Lead range, right flank: largest": 0.3086260429759069,
+  "Single pitch deviation, right flanks: largest": 0.8238937779017447,
+  "Total pitch deviation, right flanks": 0.7380155407072222,
+  "Tooth thickness at the pitch circle: mean change": 0.2931736130034263
  }
 }

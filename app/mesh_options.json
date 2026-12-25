@@ -1,8 +1,8 @@
 [
  {
   "h": 4.0,
-  "name": "Draft",
-  "means": "Largest blocks. For quick comparisons of ideas, not for final numbers.",
+  "name": "Quick",
+  "means": "For comparing ideas. Diameter changes come out about 7 to 10 % too small, flatness about 19 %.",
   "time_min": 4.4,
   "nodes": 7794
  },
@@ -10,18 +10,23 @@
   "h": 3.0,
   "name": "Everyday",
   "default": true,
-  "means": "Smaller blocks, closer result.",
-  "time_min": 9.5,
-  "nodes": 14781
+  "means": "For everyday runs. Diameter changes come out about 4 to 5 % too small, flatness about 11 %.",
+  "time_min": 9.8,
+  "nodes": 14781,
+  "range_min": 17
  },
  {
   "h": 2.5,
-  "name": "Fine",
-  "means": "For a check of a chosen design. Longer; time not measured yet."
+  "name": "Check",
+  "means": "For checking a chosen design. Diameter changes come out about 3 to 4 % too small, flatness about 7 %.",
+  "time_min": 15.6,
+  "nodes": 21252
  },
  {
   "h": 2.0,
-  "name": "Finest",
-  "means": "Smallest blocks, longest run; time not measured yet."
+  "name": "Fine",
+  "means": "For the last check. Diameter changes come out about 2 % too small, flatness about 5 %.",
+  "time_min": 34.7,
+  "nodes": 37701
  }
 ]

@@ -46,11 +46,11 @@ MEAN = dict(
     coverage="How far up the flank the coil heats. 1 is up to the tooth tip.",
     end_reduction_length="Lowers the power over this last stretch, to avoid overheating at the end. 0 switches it off.",
     end_power_factor="Share of the power left at the very end. 1 means no reduction.",
+    initial_grain="Grain size of the steel before heating. It only changes the calculated grain size and its warning. 10.4 is a start value.",
     initial_temperature="Temperature of the gear before the coil starts, for example after preheating.",
     quench_htc="How strongly the spray cools. It depends on medium, flow and nozzle. The start value is a placeholder.",
     quench_temperature="Temperature of the water or polymer solution.",
     quench_distance="Gap between the coil and the spray behind it. Larger lets the heat spread before cooling starts.",
-    quench_length="Length of the cooled zone behind the coil.",
     end_quench_delay="Time from power off until the spray cools the whole tooth.",
     prior_hoop_stress="Stress left in the steel by turning or rolling. Plus is tension, minus is compression. 0 if not known.",
     dt="Time between two steps of the heat calculation. Smaller is more exact and slower.",
@@ -112,7 +112,7 @@ with left:
             some([("root_weight", lambda: pro("root_weight", "Heat on the root", .1)), ("flank_weight", lambda: pro("flank_weight", "Heat on the flanks", .1)), ("coverage", lambda: pro("coverage", "Heated share of the flank profile", .05)), ("end_reduction_length", lambda: pro("end_reduction_length", "Power reduced over the last", 1)), ("end_power_factor", lambda: pro("end_power_factor", "Power left at the end", .05)), ("initial_temperature", lambda: pro("initial_temperature", "Gear temperature at the start", 5))])
     with tabs[2]:
         st.caption("The quench medium and its flow enter through the heat transfer coefficient.")
-        grid([lambda: pro("quench_htc", "Heat transfer of the spray", 500), lambda: pro("quench_temperature", "Quench temperature", 1), lambda: pro("quench_distance", "Coil to spray", 1), lambda: pro("quench_length", "Length of the spray", 1), lambda: pro("end_quench_delay", "Delay before the final quench", .5)])
+        grid([lambda: pro("quench_htc", "Heat transfer of the spray", 500), lambda: pro("quench_temperature", "Quench temperature", 1), lambda: pro("quench_distance", "Coil to spray", 1), lambda: pro("end_quench_delay", "Delay before the final quench", .5)])
     with tabs[3]:
         M = c["material"]; n0 = st.selectbox("Steel and starting condition", names(), names().index(M["name"]), key=f"mat.{S.v}")
         if n0 != M["name"]: M.update(name=n0, overrides={})
@@ -124,6 +124,7 @@ with left:
             base = float(getattr(Material(M["name"]), {"base_hardness": "HV0"}.get(k, k))); now = float(getattr(mat, {"base_hardness": "HV0"}.get(k, k))); v = col.number_input(t, 100.0 if k != "base_hardness" else 120.0, 1000.0, now, 5.0, key=f"m.{k}.{M['name']}.{S.v}", format="%.0f")
             if abs(v - base) > .5: ov[k] = v
             else: ov.pop(k, None)
+        grid([lambda: pro("initial_grain", "Grain size before heating", 1)])
         with st.expander("Composition (weight %)"):
             comp = dict(ov.get("composition", db["composition"]["value"])); e = st.data_editor(pd.DataFrame([comp]), hide_index=True, key=f"comp.{M['name']}.{S.v}", width="stretch").iloc[0].to_dict(); e = {k: float(v) for k, v in e.items()}
             if e != {k: float(v) for k, v in db["composition"]["value"].items()}: ov["composition"] = e
@@ -153,9 +154,9 @@ with left:
         h0 = c["ring_mesh"]["h"]; H = [q["h"] for q in MESH]
         base = next((i for i, q in enumerate(MESH) if q.get("default")), 0)
         def option(v): q = MESH[H.index(v)]; t = q.get("time_min"); return f"{q['name']}: mesh {v:g}" + (f", about {t:.1f} min" if t else "")
-        h = st.radio("Mesh size", H, H.index(h0) if h0 in H else base, format_func=option, captions=[q["means"] for q in MESH], key=f"h.{S.v}"); c["ring_mesh"].update(h=h, h_ring=3.0)
+        h = st.radio("Mesh size", H, H.index(h0) if h0 in H else base, format_func=option, captions=[q["means"] for q in MESH], key=f"h.{S.v}"); c["ring_mesh"].update(h=h, h_ring=3.5)
         if any(q.get("time_min") for q in MESH): st.caption("Times measured on a computer with 4 cores and 15 GB RAM, for the example gear, without the extra runs for the range." + ranges.NOTE.replace("; the value used here was measured with version " + ranges.REF["solver"], ""))
-        st.caption("The gear is divided into small blocks (hexahedra), and the calculation is made on them. The number is the edge length of a block along the tooth surface in mm; below the surface the blocks start at about a quarter of it. A smaller number means more and smaller blocks, a result closer to the exact solution of the model, and a longer run. Small teeth get smaller blocks by themselves. Compare designs on the same mesh.")
+        st.caption("The gear is divided into small blocks (hexahedra), and the calculation is made on them. The number is the edge length of a block along the tooth surface in mm; below the surface the blocks start at about a quarter of it. A smaller number means smaller blocks and a longer run. On every setting a single run can also be off by about 9 % for diameters, 15 % for flatness and 8 % for the hardened depth, so a finer mesh does not improve the depth. The ranges on the Result page include the mesh error of the sizes. Small teeth get smaller blocks by themselves. Compare designs on the same mesh.")
         c["spread"] = st.checkbox("Calculate the range of the distortion for this very design (8 more coarse runs)", c.get("spread", True), key=f"spread.{S.v}", help="Off: the range is taken over in per cent from the reference gear."); rm = next((q["range_min"] for q in MESH if q.get("range_min")), None); st.caption("Varies the uncertain inputs and shows how far each distortion value could move. Off is faster, but less exact for your gear." + (f" Takes about {max(1, round(rm))} min more." if rm else ""))
         c["hardness_limit_HV"] = st.number_input("Hardness limit for hardened depth (HV)", 300, 800, int(c.get("hardness_limit_HV", 550)), 10, key=f"lim.{S.v}", help="ISO 18203: for surface hardening usually 0.80 times the minimum surface hardness on the drawing; 550 HV is its limit for case hardening."); st.caption("Steel at or above this hardness counts as hardened. A lower limit gives a larger depth.")
         with st.expander("Time steps"): grid([lambda: num("ring_mesh", "dt", "Heat step", "s", .02, .5, .02), lambda: num("setup", "mech_dt", "Stress step", "s", .05, 2, .05)])
@@ -184,5 +185,5 @@ with right:
     if b[1].button("Hardening and distortion", type="primary", width="stretch", disabled=bool(problem), icon=":material/play_arrow:", help="The same, and how the hardened teeth change the gear's size and shape"): go = "ring"
     if go:
         q = copy.deepcopy({k: v for k, v in c.items() if k != "gear"}); q["kind"] = go; q.pop("example", None)
-        if go == "gear": q["ring_mesh"] = dict(h=min(q["ring_mesh"]["h"], 2.0), dt=q["ring_mesh"]["dt"], h_ring=3.0)
+        if go == "gear": q["ring_mesh"] = dict(h=min(q["ring_mesh"]["h"], 2.0), dt=q["ring_mesh"]["dt"], h_ring=3.5)
         S.run = store.start(q); st.switch_page(store.APP / "pages_" / "result.py")

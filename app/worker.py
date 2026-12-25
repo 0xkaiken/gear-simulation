@@ -3,6 +3,7 @@ The folder holds case.json. Writes status.json while running, then results.json,
 import json, os, sys, time, traceback
 from pathlib import Path
 HERE = Path(__file__).resolve().parent; sys.path[:0] = [str(HERE), str(HERE.parent)]
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")       # before numpy: with more threads it gets in the way of the direct solver and doubles the run time
 import numpy as np
 
 

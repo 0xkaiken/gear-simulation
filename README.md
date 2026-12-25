@@ -32,14 +32,19 @@ guide calls 1 to 4 and 0.5 to 1 acceptable. `mesh.info["quality"]` gives these f
 
 `ring_mesh.h` sets the mesh of the ring calculation the same way.
 
-| `h` in mm | Nodes, example ring | Time for one ring | Use |
-|---|---|---|---|
-| 4 | 7,794 | 4.4 min | quick look, comparing designs |
-| 3 | 14,781 | 9.5 min | everyday runs |
-| 2.5 | 21,252 | being measured | check |
-| 2 | 37,701 | being measured | final check |
+| `h` in mm | Nodes, example ring | Time for one ring | Root diameter below fine-mesh value | Raceway diameter | Flatness | Use |
+|---|---|---|---|---|---|---|
+| 4 | 7,794 | 4.4 min | 9.5 % | 6.9 % | 19 % | quick look, comparing designs |
+| 3 | 14,781 | 9.8 min | 5.4 % | 3.9 % | 10.7 % | everyday runs |
+| 2.5 | 21,252 | 15.6 min | 3.7 % | 2.7 % | 7.4 % | check |
+| 2 | 37,701 | 34.7 min | 2.4 % | 1.7 % | 4.8 % | final check |
 
-Times: 4 cores, 15 GB RAM, `h_ring` 3.5, without the range runs. The error of each mesh size is being measured with version 0.5.0.
+Times: 4 cores, 15 GB RAM, `h_ring` 3.5, nothing else running, without the range runs, `OPENBLAS_NUM_THREADS=1` (set by the package if it is
+imported before numpy; without it a run takes about twice as long). The errors come from a straight line in `h`
+squared through runs with `h` 4, 3.5, 3, 2.5 and 2. A single run can lie off that line by about 9 % for the diameters and 15 % for flatness
+(90 %), on fine meshes too, most likely because the edge of the hardened zone is thinner than a cell. The hardened depth shows no trend with
+`h`; it varies by about 8 %. The old mesh (0.4.0) and this one lead to the same four mean diameters for an infinitely fine mesh within 2 %.
+Halving both time steps at `h` 3 changes the ring results by at most 1.2 % (taper of the flange diameter: 4 %, which is 0.0004 mm).
 
 `ringsim/fields.py` saves all 3D results of a run in one `.npz` file; its first lines describe the content.
 

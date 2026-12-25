@@ -1,6 +1,7 @@
 """Gear hardening simulator. Start with start_app.bat, or:  streamlit run app/main.py"""
-import sys
+import os, sys
 from pathlib import Path
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")       # passed on to every calculation; see worker.py
 HERE = Path(__file__).resolve().parent
 for p in (str(HERE), str(HERE.parent)):
     if p not in sys.path: sys.path.insert(0, p)
