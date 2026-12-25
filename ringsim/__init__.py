@@ -9,5 +9,5 @@ import os
 # It only takes effect when ringsim is imported before numpy.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 LABEL = "uncalibrated, trend only"

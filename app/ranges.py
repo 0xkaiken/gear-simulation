@@ -21,14 +21,17 @@ NOTE = "" if CHECKED else f" The mesh error of solver {__version__} is still bei
 def generic(name):
     """The same quantity on another gear position: tooth tips are C, De or A; the plain side is Di, De or A."""
     head, _, tail = name.partition(":")
-    if name.startswith(("Root", "DL,", "Flat", "Axial", "Prof", "Lead", "Sing", "Total", "Tooth")): return name
+    if name.startswith(("Root", "DL,", "Flat", "Axial", "Prof", "Lead", "Sing", "Total", "Tooth", "Ball")): return name
     return ("C, tooth-tip diameter of the bore gear:" if "tooth-tip" in head else "side:") + tail
 
 
 def _find(table, name, loc):
     tip = {"C": "C,", "De": "De,", "A": "A,"}[loc]
     k = name if name in table and loc == "C" else ("C, tooth-tip diameter of the bore gear:" if name.startswith(tip) else "Di, flange inner diameter:") + name.partition(":")[2] if ": " in name and name[:2] in ("C,", "De", "A,", "Di") else name
-    return table.get(k)
+    if k in table: return table[k]
+    # quantities that the mesh series did not record take the shares of the closest one it did record
+    if k.endswith(": roundness deviation"): return _find(table, name.replace("roundness deviation", "ovality"), loc)
+    if k.startswith("Ball dimension"): return table.get("Root diameter of the gear: " + ("ovality" if k.endswith("range") else "mean change"))
 
 
 def mesh_error(name, h, loc="C"):
@@ -41,7 +44,7 @@ def mesh_error(name, h, loc="C"):
 
 
 NAMES = {"C, ": "Shoulder diameter", "De, ": "Shoulder diameter", "A, ": "Body diameter", "Di, ": "Shoulder diameter", "DL, ": "Raceway diameter (DL)", "Root d": "Tooth root diameter", "Tooth t": "Tooth thickness"}
-GEAR = ("Root", "Tooth", "Prof", "Lead", "Sing", "Total")
+GEAR = ("Root", "Tooth", "Ball", "Prof", "Lead", "Sing", "Total")
 
 
 def describe(name, loc):

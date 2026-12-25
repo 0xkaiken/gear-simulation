@@ -65,8 +65,7 @@ class Kinetics:
         if dif.any():
             A = new["A"][dif]; t1 = self.t1(Tm[dif], G[dif]); d = {}
             base = (-np.log(0.99)) ** (1 / N_DIFF)
-            c = m.comp["C"]
-            lever = np.clip((0.77 - c) / (0.77 - 0.02), 0, 1) * np.clip((m.Ae3 - Tm[dif]) / max(m.Ae3 - m.Ae1, 1), 0, 1)
+            lever = m.ferrite_limit(Tm[dif])
             for k, t in zip("FPB", t1):
                 f = new[k][dif]; tot = f + A
                 if k == "F":

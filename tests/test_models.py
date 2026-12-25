@@ -148,3 +148,10 @@ def test_source_power_is_exact_and_stays_in_the_coil_zone():
     def depth(T0):
         q = s.unit(25., np.full(f.n, T0), 2e4)*f.vol; d = gm.d2d[gm.node2d]; return (q*d).sum()
     assert depth(900.) > 3*depth(25.)       # heat goes deeper once the steel is non-magnetic
+
+
+def test_largest_ferrite_share():
+    """With almost no alloying the eutectoid carbon comes close to the iron-carbon diagram's 0.77 %; chromium and molybdenum steels have less room for ferrite."""
+    m = Material("C45 normalized"); a = float(m.ferrite_limit(600.0)); m.ferrite_rule = "plain"; assert abs(a - m.ferrite_limit(600.0)) < 0.005 and abs(m.C_eut - 0.77) < 0.01
+    m = Material("42CrMo4 Q+T"); T = np.array([m.Ae3 + 1, m.Ae3 - 1, m.Ae1, 500.0]); f = m.ferrite_limit(T); assert f[0] == 0 and 0 < f[1] < f[2] and f[2] == pytest.approx(f[3], abs=1e-9)
+    assert f[3] == pytest.approx((m.C_eut - 0.42)/(m.C_eut - 0.03)) and 0.60 < m.C_eut < 0.63 and f[3] < 0.35

@@ -1,6 +1,6 @@
 {
- "about": "Reference ring: placeholder internal gear, module 14, 42CrMo4 Q+T. relative: 90 % half range / value. mesh: Mesh error of the ring result, example ring (module 14 inner gear), solver 0.5.0 (hexahedra, first cell 0.27 h), time step 0.1 s. For each quantity a straight line in h squared was fitted to five full runs. correction: share of the result to add so that it matches the estimated value of an infinitely fine mesh. scatter: half-width of the 90 % range around that value, as a share of it: scatter of the runs around the line (Student t, 3 degrees of freedom) plus half of the difference to a line in h instead of h squared. Taken over to other rings, this is an estimate.",
- "solver": "0.5.0",
+ "about": "Reference ring: placeholder internal gear, module 14, 42CrMo4 Q+T. relative: 90 % half range / value. mesh: Mesh error of the ring result, example ring (module 14 inner gear), solver 0.5.0 (hexahedra, first cell 0.27 h), time step 0.1 s. For each quantity a straight line in h squared was fitted to five full runs. correction: share of the result to add so that it matches the estimated value of an infinitely fine mesh. scatter: half-width of the 90 % range around that value, as a share of it: scatter of the runs around the line (Student t, 3 degrees of freedom) plus half of the difference to a line in h instead of h squared. Taken over to other rings, this is an estimate. Solver 0.5.1 gives the same ring results as 0.5.0, so the values were kept.",
+ "solver": "0.5.1",
  "mesh": {
   "C, tooth-tip diameter of the bore gear: mean change": {
    "4": {

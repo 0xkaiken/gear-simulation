@@ -50,7 +50,7 @@ def figure(s, field="HV", size=(9.6, 3.5), mesh=False):
     import matplotlib.pyplot as plt
     from matplotlib.collections import LineCollection
     from matplotlib.tri import Triangulation
-    from report import RC, STEEL
+    from style import RC, STEEL
     name, unit, _ = MAPS[field]; v = s["v"][field]; F = s["faces"]; L = s["length"]; deep = min(s["band"], max(12.0, 3 * s["depth"].max())); used = np.unique(F); lo, hi = v[used].min(), v[used].max(); stress = field in ("hoop", "axial"); m = max(abs(lo), abs(hi))
     tri = Triangulation(s["nx"], s["nd"], np.r_[F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
     with plt.rc_context({**RC, "axes.grid": False}):

@@ -6,14 +6,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.colors import Normalize
 import drawing, evidence, fields, gear, ranges, section
+from style import RC, STEEL
 from ui import label_note, mesh_rows, sg, warn_note
 
 BLUE, ORANGE, GREY, INK = "#1f6fcc", "#c2540a", "#7d8791", "#1a2129"
-STEEL = LinearSegmentedColormap.from_list("steel", ["#4a5663", "#41707f", "#389091", "#5cb189", "#a6cb70", "#f0dd66", "#fff7c9"])
-RC = {"font.size": 9, "axes.titlesize": 9.5, "axes.labelsize": 8.5, "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 8, "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": "#8a949e", "legend.frameon": False,
-      "axes.titlelocation": "left", "axes.grid": True, "grid.color": "#e8ecf0", "axes.axisbelow": True, "savefig.dpi": 200, "font.family": "DejaVu Sans"}
 PROC = dict(control="Control", frequency="Frequency", coil_power="Power at the coil", efficiency="Efficiency", target_temperature="Surface temperature", power_limit="Largest power at the coil", coil_length="Coil length", air_gap="Air gap", scan_speed="Scan speed", heat_up_time="Heat-up time at the start", start_dwell="Dwell at the start",
             end_dwell="Dwell at the end", end_reduction_length="Power reduced over the last", end_power_factor="Power left at the end", root_weight="Heat on the root", flank_weight="Heat on the flanks", coverage="Heated share of the flank", end_clearance="Coil to shoulder at the end", quench_distance="Coil to spray", quench_length="Length of the spray",
             quench_htc="Heat transfer of the spray", quench_temperature="Quench temperature", end_quench_delay="Delay before the final quench", end_quench_time="Final quench time", air_htc="Heat loss to air", emissivity="Emissivity", initial_temperature="Gear temperature at the start", initial_grain="Grain size at the start")

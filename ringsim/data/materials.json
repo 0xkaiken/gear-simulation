@@ -84,6 +84,14 @@
   "Dollhofer2026": {
    "cite": "Dollhofer, Schüßler, Dietrich, Schulze (2026), J. Mater. Res. Technol. 44, 2181-2198. AISI 4140 austenite strength and tempering hardness",
    "url": "https://publikationen.bibliothek.kit.edu/1000196264/188408264"
+  },
+  "Behrens2022": {
+   "cite": "Behrens, Brunotte, Wester, Kock (2022), Key Engineering Materials 926, 547-558. AISI 4140: transformation plasticity measured, Young's modulus calculated",
+   "url": "https://doi.org/10.4028/p-51lv37"
+  },
+  "Simsir2010": {
+   "cite": "Simsir, Gur (2010), Strojniski vestnik 56(2), 93-103, Table 3. Steel C60, data of Gur and Tekkaya (2001)",
+   "url": "https://www.sv-jme.eu/article/a-simulation-of-the-quenching-process-for-predicting-temperature-microstructure-and-residual-stresses/"
   }
  },
  "materials": {
@@ -202,7 +210,7 @@
     "unit": "ohm m",
     "source": "LucefinCrMo",
     "status": "unverified",
-    "note": "Published for 42CrMo4 up to 600 C. The 800 to 1200 C values are for AISI 4130 (ASM4130)."
+    "note": "Published for 42CrMo4 up to 600 C. The 800 to 1200 C values are for AISI 4130 (ASM4130). No table for hot 42CrMo4 austenite found."
    },
    "magnetic": {
     "value": {
@@ -286,7 +294,7 @@
     "unit": "Pa",
     "source": "LucefinCrMo",
     "status": "unverified",
-    "note": "Published for 42CrMo4 up to 600 C. The 950 C value is for 100Cr6 (Behrens2019)."
+    "note": "Published for 42CrMo4 up to 600 C. The 950 C value is for 100Cr6 (Behrens2019). Calculated values for AISI 4140 up to 700 C (Behrens2022) agree within 3 %."
    },
    "youngs_austenite": {
     "value": {
@@ -304,7 +312,7 @@
     "unit": "Pa",
     "source": "Behrens2019",
     "status": "unverified",
-    "note": "100Cr6."
+    "note": "100Cr6. Values for steel C60 (Simsir2010) differ by at most 4 %. No source for 42CrMo4 found."
    },
    "poisson_ferritic": {
     "value": {
@@ -320,7 +328,7 @@
     "unit": "-",
     "source": "Behrens2019",
     "status": "unverified",
-    "note": "100Cr6."
+    "note": "100Cr6. C60 (Simsir2010): 0.28 to 0.33; one 4140 study simply uses 0.3 (Behrens2022)."
    },
    "poisson_austenite": {
     "value": {
@@ -336,7 +344,7 @@
     "unit": "-",
     "source": "Behrens2019",
     "status": "unverified",
-    "note": "100Cr6."
+    "note": "100Cr6. C60 (Simsir2010): 0.29 to 0.35."
    },
    "yield_from_hardness": {
     "value": {
@@ -366,7 +374,7 @@
     "unit": "share of room-temperature value",
     "source": "Li2025",
     "status": "unverified",
-    "note": "Bainite column, read from a damaged text copy of the table."
+    "note": "Bainite column, read from a damaged text copy of the table. C60 (Simsir2010): 1, 0.51, 0.31, 0.07. They differ only near 300 C."
    },
    "yield_factor_martensite": {
     "value": {
@@ -386,7 +394,7 @@
     "unit": "share of room-temperature value",
     "source": "Li2025",
     "status": "unverified",
-    "note": "Read from a damaged text copy of the table. The 900 C value follows Behrens2019."
+    "note": "Read from a damaged text copy of the table. The 900 C value follows Behrens2019. C60 (Simsir2010): 1, 0.89, 0.77, 0.02."
    },
    "yield_austenite": {
     "value": {
@@ -434,7 +442,7 @@
     "unit": "Pa",
     "source": "Behrens2019",
     "status": "unverified",
-    "note": "100Cr6 pearlite, slope up to 2 % strain."
+    "note": "100Cr6 pearlite, slope up to 2 % strain. C60 (Simsir2010), one set for all phases: 1, 16, 10, 0.5 GPa at 0, 300, 600, 900 C."
    },
    "hardening_austenite": {
     "value": {
@@ -456,7 +464,7 @@
     "unit": "Pa",
     "source": "Behrens2019",
     "status": "unverified",
-    "note": "100Cr6, slope up to 2 % strain."
+    "note": "100Cr6, slope up to 2 % strain. C60 (Simsir2010), one set for all phases: 1, 16, 10, 0.5 GPa at 0, 300, 600, 900 C."
    },
    "hardening_martensite": {
     "value": {
@@ -478,14 +486,14 @@
     "unit": "Pa",
     "source": "Behrens2019",
     "status": "unverified",
-    "note": "100Cr6, slope up to 2 % strain."
+    "note": "100Cr6, slope up to 2 % strain. C60 (Simsir2010), one set for all phases: 1, 16, 10, 0.5 GPa at 0, 300, 600, 900 C."
    },
    "trip": {
     "value": 5.2e-11,
     "unit": "1/Pa",
     "source": "Montalvo2013",
     "status": "published",
-    "note": "Greenwood-Johnson constant. Other sources give 4.2e-11 (Goni2024) and 7e-11 (Li2025)."
+    "note": "Greenwood-Johnson constant. Other sources give 4.2e-11 (Goni2024) and 7e-11 (Li2025). Measured on AISI 4140 martensite: 3.6e-11 in tension, 6.8e-11 in compression (Behrens2022); their mean is our value."
    },
    "tempering": {
     "value": {

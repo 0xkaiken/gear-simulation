@@ -60,6 +60,13 @@ def test_drawing_shows_the_entered_sizes(kind, run):
     if kind == "C": assert drawing.save(drawing.of_run(run), "pdf")[:4] == b"%PDF" and "Result status: Uncalibrated, trend only" in [q.get_text() for q in drawing.of_run(run).axes[0].texts]
 
 
+def test_new_measures_are_shown(run):
+    """Roundness and the ball dimension come with a plain name, a meaning, a range and the right part of the gear."""
+    q = {r["name"]: r for r in ranges.add(run)[0]}; ball = [r for n, r in q.items() if n.startswith("Ball")]; rnd = [r for n, r in q.items() if n.endswith("roundness deviation")]; assert len(ball) == 3 and len(rnd) >= 3
+    for r in ball + rnd: assert r["note"] and r["lo"] <= r["value"] <= r["hi"] and r["hi"] > r["lo"], r["name"]
+    assert all(r["part"] == "gear" for r in ball) and all(r["lo"] >= 0 for r in rnd); assert ranges.CHECKED
+
+
 def test_reports(run, tmp_path):
     report.pdf(run, tmp_path / "r.pdf", dict(author="Ayşe", number="7", note="ğüşiöç")); report.excel(run, tmp_path / "r.xlsx", {}, 1.5)
     import openpyxl, pypdfium2

@@ -3,6 +3,7 @@
 u: displacement of every pitch (z, n, 3) in cylindrical components (radial, circumferential, axial), m.
 All results are changes, in mm (after minus before). Diameters are taken through opposite points."""
 import numpy as np
+from scipy.optimize import brentq
 from .geometry import gap_profile
 
 
@@ -53,8 +54,45 @@ def flank_lines(gm, ring):
     return out, gm.z[g0:g1+1] * 1e3
 
 
+def roundness(gm, U, i, w):
+    """Peak-to-valley roundness deviation from the least squares circle (ISO 12181-1, 3.6.1.1) of the
+    change in shape, unfiltered. One circle per height; returns the largest."""
+    z = len(U); lay = gm.layer[i]; th = np.arctan2(gm.p[0, i], gm.p[1, i]); worst = 0.0
+    for k in np.unique(lay):
+        q = lay == k; a = (th[q][None] + np.arange(z)[:, None] * 2 * np.pi / z).ravel(); v = U[:, i[q], 0].ravel(); W = np.tile(w[q], z)
+        A = np.c_[np.ones(len(a)), np.cos(a), np.sin(a)]; c = np.linalg.solve(A.T @ (A * W[:, None]), A.T @ (v * W)); worst = max(worst, float(np.ptp(v - A @ c)))
+    return worst
+
+
+def ball(ring):
+    """Measuring ball that touches both flanks of a tooth gap at the pitch circle, rounded to 0.1 mm.
+    Returns diameter, pressure angle through the ball centre and contact radius (mm)."""
+    s = -1 if ring.internal else 1; a = np.radians(ring.pressure_angle); rb = ring.r_base; inv = lambda q: np.tan(q) - q
+    centre = lambda D: brentq(lambda q: inv(q) - inv(a) - s * (D / (2 * rb) - np.pi / (2 * ring.teeth)), 1e-6, 1.4)
+    top = 2.6 * ring.module if s > 0 else min(2.6 * ring.module, 1.998 * rb * (inv(a) + np.pi / (2 * ring.teeth)))
+    D = round(brentq(lambda D: rb * np.tan(centre(D)) - s * D / 2 - rb * np.tan(a), 0.8 * ring.module, top), 1)
+    am = centre(D); return D, am, float(np.hypot(rb, rb * np.tan(am) - s * D / 2))
+
+
+def over_balls(ring, F, zz, U):
+    """Change of the dimension over (external gear) or between (internal gear) two balls, middle half of the
+    tooth height. Each ball is pushed until it touches both changed flanks; small changes, exact contact normals."""
+    s = -1 if ring.internal else 1; D, am, rc = ball(ring); z = ring.teeth; ac = np.arccos(min(1.0, ring.r_base / rc)); mid = slice(len(zz) // 4, len(zz) - len(zz) // 4); d = {}
+    for side, away in (("left", -1), ("right", 1)):
+        nod, r, _ = F[side]; o = np.argsort(r)
+        at = lambda X: np.array([[np.interp(rc, r[o], q[o]) for q in dd] for dd in X[:, mid]]).mean(1)
+        d[side] = at(U[:, nod, 0]) * s * np.sin(ac) + at(U[:, nod, 1]) * away * np.cos(ac)
+    R, L = d["right"], np.roll(d["left"], -1)                                 # gap k lies between teeth k and k + 1
+    cr, ct = (R + L) / (2 * s * np.sin(am)), (R - L) / (2 * np.cos(am))
+    def dist(k):                                                             # to the ball k gaps further round
+        g = 2 * np.pi * k / z; P, Q = np.array([1.0, 0.0]), np.array([np.cos(g), np.sin(g)]); e = (P - Q) / np.linalg.norm(P - Q); a, b = np.roll(cr, -k), np.roll(ct, -k)
+        return cr * e[0] + ct * e[1] - a * (Q @ e) - b * (-np.sin(g) * e[0] + np.cos(g) * e[1])
+    M = dist(z // 2) if z % 2 == 0 else 0.5 * (dist(z // 2) + dist(z // 2 + 1))
+    return dict(ball=D, contact_radius=rc, change=M, thickness=s * M * np.sin(am) / np.cos(np.radians(ring.pressure_angle)))
+
+
 def measure(gm, ring, u):
-    z, n = u.shape[:2]; S = surfaces(gm, ring); U = u * 1e3; M = {"diameters": {}}
+    z, n = u.shape[:2]; S = surfaces(gm, ring); U = u * 1e3; M = {"diameters": {}, "internal": ring.internal}
     ang = (np.arange(z) + 0.5) * 2 * np.pi / z
     for name in ("De", "A", "C", "root", "DL", "Di"):
         if name not in S:
@@ -64,7 +102,7 @@ def measure(gm, ring, u):
         for k in (lay.min(), lay.max()):
             q = lay == k; ends.append(2 * (U[:, i[q], 0] @ (w[q] / w[q].sum())).mean())
         M["diameters"][name] = dict(mean=float(d.mean()), ovality=float(d.max() - d.min()), upper_end=float(ends[0]), lower_end=float(ends[1]),
-                                    taper=float(ends[1] - ends[0]), by_angle=d)
+                                    taper=float(ends[1] - ends[0]), by_angle=d, roundness=roundness(gm, U, i, w))
     for name in ("upper face", "lower face"):
         i, w = S[name]; th = np.arctan2(gm.p[0, i], gm.p[1, i]); r = np.hypot(gm.p[0, i], gm.p[1, i]) * 1e3
         a = th[None] + np.arange(z)[:, None] * 2 * np.pi / z; R = np.broadcast_to(r, a.shape); uz = U[:, i, 2]
@@ -98,7 +136,7 @@ def measure(gm, ring, u):
         T[side]["single_pitch"] = e; c = p - p.mean(); T[side]["cumulative_pitch"] = float(np.ptp(c))
     T["thickness"] = T["right"]["position"] - T["left"]["position"]
     T["space_width"] = np.roll(T["left"]["position"], -1) - T["right"]["position"]
-    T["z"] = zz; M["teeth"] = T; M["angle_deg"] = np.degrees(ang)
+    T["balls"] = over_balls(ring, F, zz, U); T["z"] = zz; M["teeth"] = T; M["angle_deg"] = np.degrees(ang)
     return M
 
 
@@ -121,4 +159,9 @@ def table(M):
                  (f"Single pitch deviation, {s} flanks: largest", float(np.abs(t["single_pitch"] - np.mean(t["single_pitch"])).max()), ""),
                  (f"Total pitch deviation, {s} flanks", t["cumulative_pitch"], "")]
     rows.append(("Tooth thickness at the pitch circle: mean change", float(np.mean(T["thickness"])), "+ = thicker"))
+    b = T["balls"]; how = "between two balls" if M["internal"] else "over two balls"
+    rows += [(f"Ball dimension, {how}: change", float(np.mean(b["change"])), f"balls of {b['ball']:g} mm, in the middle of the tooth height; includes the change in diameter"),
+             (f"Ball dimension, {how}: range", float(np.ptp(b["change"])), "largest minus smallest around the ring"),
+             ("Ball dimension: tooth thickness from it", float(np.mean(b["thickness"])), "as an inspector would calculate it; includes the change in diameter")]
+    rows += [(f"{names[k]}: roundness deviation", d["roundness"], "ISO 12181: on the radius, from the least squares circle, unfiltered") for k, d in M["diameters"].items()]
     return rows

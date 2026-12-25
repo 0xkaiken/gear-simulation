@@ -40,10 +40,23 @@ class Material:
         self.Bs = 637 - 58*c["C"] - 35*c["Mn"] - 15*c["Ni"] - 34*c["Cr"] - 41*c["Mo"]
         self.Ms = (565 - 600*(1 - np.exp(-0.96*c["C"])) - 31*c["Mn"] - 13*c["Si"]
                    - 18*c["Ni"] - 10*c["Cr"] - 12*c["Mo"]) if g("Ms") == "formula" else g("Ms")
+        self.C_eut = c["C"] + (self.Ae3 - self.Ae1) * 9 / 5 / 323             # carbon at which Grange's Ae3 and Ae1 meet
+        self.ferrite_rule = "alloy"
         self.L_A, self.L_D, self.L_M = g("latent_austenite"), g("latent_diffusional"), g("latent_martensite")
         self.aus = g("austenitization"); self.mag = g("magnetic")
         self._ka, self._kf, self._cp = g("k_austenite"), g("k_ferritic"), g("cp")
         self._rho_e = g("resistivity")
+
+    def ferrite_limit(self, T):
+        """Largest ferrite share at T [C] by the lever rule.
+        "plain": iron-carbon steel, eutectoid carbon 0.77 %, ferrite 0.02 %.
+        "alloy": eutectoid carbon from this steel's own Ae3 and Ae1 (Grange), ferrite 0.03 % (Collins 2023);
+        between Ae3 and Ae1 the austenite's carbon follows the Ae3 line, below Ae1 the share stays constant."""
+        c, T = self.comp["C"], np.asarray(T, float)
+        if self.ferrite_rule == "plain":
+            return np.clip((0.77 - c) / (0.77 - 0.02), 0, 1) * np.clip((self.Ae3 - T) / max(self.Ae3 - self.Ae1, 1), 0, 1)
+        g = np.minimum(c + np.maximum(self.Ae3 - T, 0) * 9 / 5 / 323, max(self.C_eut, c))
+        return np.clip((g - c) / np.maximum(g - 0.03, 1e-9), 0, 1)
 
     @staticmethod
     def _ev(f, T):

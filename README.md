@@ -78,6 +78,7 @@ Pitch deviations and surface temperature can be written down but are not used in
   electromagnetic coil calculation: coil shape enters through root and flank weights, coverage and coil length.
 - `control: "temperature"` finds the power that holds the target peak temperature. `control: "power"` uses `coil_power`.
 - Austenite on heating, ferrite, pearlite and bainite on cooling by JMAK with the additivity rule, martensite by Koistinen-Marburger.
+  The largest ferrite share follows from the steel's own Ae3 and Ae1 (0.33 for 42CrMo4 instead of 0.47 from the plain iron-carbon diagram).
 - Hardness by Maynier's formulas, weighted by phase fractions.
 
 ### Ring distortion
@@ -89,13 +90,21 @@ Pitch deviations and surface temperature can be written down but are not used in
   resists with its own stiffness.
 - The permanent strain of these gaps is placed in every pitch in the chosen order, `sequential` or `skip`, and the 360 degree
   ring is released and measured. Diameters are the mean of opposite points; flatness is peak to valley after levelling.
+- Roundness is given next to ovality: peak to valley on the radius from the least squares circle (ISO 12181-1), unfiltered, largest
+  over the height. For a pure oval it is half the ovality. Tooth thickness is given twice: at the pitch circle, and as an inspector
+  finds it from the dimension between (bore gear) or over (outer gear) two balls that touch the flanks at the pitch circle. The
+  second also contains the change in diameter, so the two differ on purpose.
+- `earlier_gaps` (off by default) repeats the two gaps with the mean elastic stress that all gaps hardened
+  before leave in the ring. It adds the time of two stress steps.
 - `prior_hoop_stress` sets stress already in the ring from turning or rolling. `tempering` adds a furnace temper.
 - `fixture_stiffness` is the axial stiffness of the clamps, spread evenly over the drawing's upper face. Single clamps at
   fixed positions are not modelled yet.
 
 ## Known limits
 
-- The first and last gaps are treated like all others. Heat left over from more than one gap back is not included.
+- By default every gap after the first is treated like the second. On the example ring the stress of earlier gaps lowers the change
+  in the mean diameters by 3 to 7 % (`earlier_gaps`). The warming of the whole ring over many gaps is not included; it lowers the
+  change further, so note the ring's temperature at the end of hardening.
 - Bolt holes lower the stiffness of the flange. They are not meshed, so local distortion between holes is not shown.
 - Balls and the second ring are left out: the ring is calculated alone.
 - Creep during tempering is not included.

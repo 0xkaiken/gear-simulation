@@ -54,3 +54,20 @@ def test_sector_with_ring_stiffness_matches_the_full_ring(setup):
     r = F*mod.free; v, _ = mod._pcg(fem.stiffness(np.full(fem.ne, Kb), np.full((8, fem.ne), 2*G)), r, 1e-8)
     a = fem.strain(v[:mod.N].reshape(-1, 3)); b = fem.strain((cr.Q.T @ ur.ravel()).reshape(-1, 3))
     err = np.sqrt(((a - b)**2).mean()/(b**2).mean()); print(f"strain difference {100*err:.2f} % rms"); assert err < 0.02
+
+
+@pytest.mark.parametrize("order", ["sequential", "skip"])
+def test_stress_of_earlier_gaps(order):
+    """The mean effect of the earlier gaps against a plain sum over all pairs of pitches."""
+    from ringsim.distortion import earlier_gap_displacement, ranks
+    class Ring5:                                                       # any response will do; mirror = swap of two nodes and sign of the second component
+        z = 9
+        def mirror(self, f): g = f[::-1].copy(); g[:, 1] *= -1; return g
+    cr = Ring5(); z = cr.z; U = np.random.default_rng(1).normal(size=(z, 4, 3)); r = ranks(order, z); own = [sorted((r[p], r[(p+1) % z])) for p in range(z)]; want = 0
+    for p in range(z):
+        u = 0
+        for q in range(z):
+            if min((p-q) % z, (q-p) % z) < 2: continue
+            share = np.mean([sum(t < now for t in own[q]) / 2 for now in own[p]]); u = u + share * (U[(p-q) % z] if r[q] > r[(q+1) % z] else cr.mirror(U[(q-p) % z]))
+        want = want + (cr.mirror(u) if r[p] > r[(p+1) % z] else u) / z
+    assert np.allclose(earlier_gap_displacement(cr, U, order), want)

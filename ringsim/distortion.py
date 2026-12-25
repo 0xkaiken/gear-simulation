@@ -37,6 +37,7 @@ class Setup:
     tempering_temperature: float = 180.0
     tempering_time: float = 2.0         # hours
     mech_dt: float = 0.3                # s, stress step while the coil moves
+    earlier_gaps: bool = False          # repeat the two gaps with the mean stress that all earlier gaps leave in the ring
 
     def __post_init__(self):
         if self.order not in ORDERS:
@@ -175,6 +176,21 @@ def superpose(cr, U, order, scale=None):
     return np.fft.irfft(fU * a[:, None, None] + fM * b[:, None, None], n=z, axis=0)
 
 
+def earlier_gap_displacement(cr, U, order):
+    """Elastic displacement (n, 3) of one pitch caused by the gaps hardened before its own two, averaged over all
+    pitches, in the frame of the first gap (its first gap on the left). U: response to one finished pitch whose left
+    gap was second. The two pitches next door are left out: the two-gap model contains them. A pitch with one gap
+    finished counts half; the mean of the moments at which the pitch's own two gaps are hardened is taken."""
+    z = cr.z; r = ranks(order, z); own = np.sort(np.stack([r, np.roll(r, -1)]), axis=0); left_second = r > np.roll(r, -1); W = np.zeros((2, 2, z))
+    for p in range(z):
+        done = 0.25 * sum((own < t).sum(0) for t in own[:, p]); d = (p - np.arange(z)) % z; done[(d < 2) | (d > z - 2)] = 0
+        for o in (0, 1):                                                  # orientation of the pitch that acts
+            q = left_second == bool(o); np.add.at(W[int(left_second[p]), o], d[q], done[q] / z)
+    # U acts from pitch 0 on pitch d; its mirror image acts on pitch -d
+    f = [np.tensordot(W[k, 1], U, 1) + cr.mirror(np.tensordot(W[k, 0][(-np.arange(z)) % z], U, 1)) for k in (0, 1)]
+    return f[0] + cr.mirror(f[1])
+
+
 def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt=0.1, h_ring=3.0, dz=1.0, verbose=False, progress=None):
     """Full chain. Returns a dict with the local runs, the ring displacement and its measures.
     Mesh: hexahedra with edges of h mm along the tooth surface and the scan, 0.27 h deep at the heated
@@ -199,7 +215,15 @@ def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt
     m2 = stress_history(g, mat, rec2.out, st2, fem.force(s1), ph, verbose, "gap 2"); say("gap 2 stress"); tell(.8)
     cr = CyclicRing(gm, fem, ring, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d)
     f = (cr.Q @ inherent_force(fem, m2).ravel()).reshape(-1, 3)
-    U = cr.influence(f, lambda q: tell(.8 + .18*q)); u = superpose(cr, U, setup.order); say("ring response")
+    U = cr.influence(f, lambda q: tell(.8 + .18*q)); say("ring response")
+    if setup.earlier_gaps:
+        e = fem.strain((cr.Q.T @ earlier_gap_displacement(cr, U, setup.order).ravel()).reshape(-1, 3)); Kb, G = lame()
+        s = 2*G*e; s[..., :3] += ((Kb - 2*G/3) * e[..., :3].sum(-1))[..., None]; st = State(fem); st.e0 = e
+        if setup.prior_hoop_stress:
+            s0, e0 = prior_stress(g); s = s + s0; st.e0 = e + e0
+        m1 = stress_history(g, mat, rec.out, st, fem.force(s), p0, verbose, "gap 1, later"); st2 = g.mirror_state(m1["state"], m1["eps"]); s1 = g.mirror_tensor(m1["stress"])
+        m2 = stress_history(g, mat, rec2.out, st2, fem.force(s1), ph, verbose, "gap 2, later"); U = cr.influence((cr.Q @ inherent_force(fem, m2).ravel()).reshape(-1, 3)); say("the same with the stress of earlier gaps")
+    u = superpose(cr, U, setup.order)
     out = dict(ring=ring, material=mat, process=pr, setup=setup, model=g, heat1=r1, heat2=r2, gap1=m1, gap2=m2, cyclic=cr, influence=U, u=u, h=h, dt=dt, snaps1=rec.out, snaps2=rec2.out)
     if setup.tempering:
         out["u_before_tempering"] = u; out["temper"] = temper_ring(out); out["u"] = u + out["temper"]["du"]; say("tempering")
