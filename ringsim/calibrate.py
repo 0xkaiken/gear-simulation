@@ -28,7 +28,7 @@ PARAMETERS = dict(
     quench=("Quench heat transfer", "log", 0.40, "Placeholder input, assumed"))
 NAMES = tuple(PARAMETERS)
 MODEL_ERROR, NU0 = 0.10, 2       # assumed relative model error before any ring was left out, and its weight in rings
-COARSE = dict(h=5.0, dt=0.2, h_ring=6.0, dz=1.5, depth=5.0)
+COARSE = dict(h=4.0, dt=0.2, h_ring=4.0)
 MIN_RINGS, MAX_HELD_OUT = 3, 0.30   # needed before the label may change: rings, and rms error on rings left out
 LIMIT_X = 3.0
 FINISH = 0.1, 0.25               # stop when no value moves by more than this share of its prior sd, or of its remaining sd

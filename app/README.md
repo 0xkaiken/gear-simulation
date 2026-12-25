@@ -1,20 +1,24 @@
-# Ring hardening simulation: interface
+# Gear hardening simulator: interface
 
 Start: double-click `start_app.bat`. The first start installs the missing packages. The tool runs only on this computer.
 
-1. **Design**: set the ring, heating, quench, fixture, steel and calculation, or load a preset. "Heat check only" takes about a minute; "Calculate the full ring" takes minutes and runs in the background.
-2. **Result**: 3D view with heating, hardened zone and changed shape; all changes with ranges; curves.
+Only the gear is heat treated: the tooth gap down to the tooth root. The steel behind the teeth is never treated; it only moves with them.
+
+1. **Design**: set the gear, heating, quench and steel, or load a preset. "Hardening only" gives temperature, hardness and hardened depth. "Hardening and distortion" adds the size and shape changes and runs in the background. Inputs that do nothing with the chosen settings are not shown.
+2. **Result**: 3D view of the gear with hardness, heating replay and distortion. Hardening comes first, distortion has its own section.
 3. **Compare**: runs side by side.
-4. **Report**: PDF and Excel. Pictures taken in the 3D view can be added.
-5. **Calibration**: load measured rings and fit the model. Until then every result says "uncalibrated, trend only".
+4. **Report**: PDF and Excel, with the evidence for every calculation. Pictures taken in the 3D view can be added.
+5. **Calibration**: load measured parts and fit the model. Until then every result says "uncalibrated, trend only".
+6. **Evidence**: the standard, paper or own assumption behind every calculation and reported number.
 
 ## Folders
 - `runs/`: one folder per run with inputs (`case.json`), results (`results.json`) and the 3D data (`view.bin`).
-- `presets/`: saved designs. `rings/`: measured rings.
+- `presets/`: saved designs. `rings/`: measured parts.
+- `app/evidence.py`, `app/evidence_solver.json`: the entries of the Evidence page.
 - `app/viewer_src/`: source of the 3D view. To rebuild: `npm install`, then `npm run build`.
 
 ## How the ranges are made
-Eight inputs that matter most are varied in coarse runs. The range holds 90 % of the combined effect, plus the mesh error found on the example ring. Without those extra runs, the relative spread of the example ring is used.
+Eight inputs that matter most are varied in coarse runs. The range holds 90 % of the combined effect, plus the mesh error found on the reference gear. Without those extra runs, the relative spread of the reference gear is used.
 Machining allowance per side of a diameter: half of the largest size change, half of the largest ovality and a quarter of the largest taper in the range, times the safety factor. Faces: the largest flatness error.
 
 Tests: `python -m pytest tests/test_app.py`

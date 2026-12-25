@@ -1,9 +1,9 @@
 {
  "ring": {
-  "gear_location": "De",
-  "De": 1200.0,
-  "Le": 1170.0,
-  "A": 1140.0,
+  "gear_location": "A",
+  "De": 1260.0,
+  "Le": 1230.0,
+  "A": 1200.0,
   "DL": 1100.0,
   "C": 924.0,
   "Li": 874.0,
@@ -57,7 +57,7 @@
  "setup": {
   "order": "sequential",
   "fixture_stiffness": 0.0,
-  "bolt_holes": 36,
+  "bolt_holes": 0,
   "bolt_hole_d": 14.0,
   "prior_hoop_stress": 0.0,
   "tempering": false,
@@ -66,10 +66,10 @@
   "mech_dt": 0.3
  },
  "ring_mesh": {
-  "h": 4.0,
+  "h": 3.0,
   "dt": 0.1,
-  "h_ring": 3.5
+  "h_ring": 3.0
  },
  "spread": true,
- "preset": "Gear on the flange De, module 8"
+ "preset": "External gear on the body, module 8"
 }

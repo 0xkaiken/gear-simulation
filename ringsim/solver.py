@@ -121,7 +121,7 @@ def tempered(mat, hv_m, HP):
     return np.minimum(hv_m, np.maximum(mat.tempered_hardness(HP), mat.HV0))
 
 
-def simulate(ring=None, material=None, process=None, h=1.4, h0=0.3, dz=1.5, dt=0.1, dt_max=2.0,
+def simulate(ring=None, material=None, process=None, h=2.0, dz=1.0, dt=0.1, dt_max=2.0,
              tol=0.25, max_iter=15, verbose=False, mesh=None, progress=None, snapshots=(), state0=None, record=None):
     """Run one gap. Returns a Result with fields on the mesh nodes (T in C).
 
@@ -130,7 +130,7 @@ def simulate(ring=None, material=None, process=None, h=1.4, h0=0.3, dz=1.5, dt=0
     ring, pr = ring or Ring(), process or Process()
     mat = material if isinstance(material, Material) else Material(material or "42CrMo4 Q+T")
     t_wall = time.time()
-    gm = mesh or build_mesh(ring, h=h, h0=h0, dz=dz)
+    gm = mesh or build_mesh(ring, h=h, dz=dz)
     fem = HeatFEM(gm.p, gm.t); src = InductionSource(gm, fem, mat, pr); kin = Kinetics(mat)
     n = fem.n; z = gm.p[2] * 1e3
     Agear = {k: fem.nodal_area(gm.facets[k]) for k in ("rootA", "flankA", "tip", "flankB", "rootB")}

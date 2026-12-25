@@ -3,19 +3,26 @@ export function unpack(buf) {
   const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), a = {};
   const T = { float32: Float32Array, float16: Uint16Array, uint32: Uint32Array, uint16: Uint16Array };
   for (const [k, d] of Object.entries(head.arrays)) { const c = d.shape.reduce((x, y) => x * y, 1); a[k] = new T[d.dtype](buf, 4 + n + d.offset, c); a[k].shape = d.shape; a[k].half = d.dtype === 'float16'; }
-  return { head, a };
+  return compat({ head, a });
+}
+/** Files written before solver 0.5 carry grid rows and columns instead of side, cgear, cturn and clayer. */
+function compat(D) {
+  const { a, head: h } = D; if (a.side) return D; const nc = h.info.nc, n = a.p.length / 3, ne = a.hex.length / 8, band = Math.max(h.ring.module, 12), [g0, g1] = h.info.gear_layers, dep = [];
+  a.side = new Uint16Array(n); for (let i = 0; i < n; i++) { a.side[i] = a.col[i] === 0 ? 1 : a.col[i] === nc - 1 ? 2 : 0; if (!a.col[i]) dep[a.row[i]] = Math.abs(Math.hypot(a.p[3 * i], a.p[3 * i + 1]) - h.r_root); }
+  let rg = h.info.j_root; while (rg > 0 && dep[rg] < band) rg--; h.band = dep[rg]; a.cgear = new Uint16Array(ne); a.clayer = new Uint16Array(ne); a.cturn = new Float32Array(ne);
+  for (let e = 0; e < ne; e++) { let l = 1e9, c = 1e9, r = 1e9; for (let k = 0; k < 8; k++) { const i = a.hex[8 * e + k]; l = Math.min(l, a.layer[i]); c = Math.min(c, a.col[i]); r = Math.min(r, a.row[i]); } a.clayer[e] = l; a.cturn[e] = (c + .5) / (nc - 1); a.cgear[e] = l >= g0 && l < g1 && r >= rg ? 1 : 0; }
+  return D;
 }
 const HF = (() => { const t = new Float32Array(65536); for (let i = 0; i < 65536; i++) { const s = i & 0x8000 ? -1 : 1, e = (i >> 10) & 31, f = i & 1023; t[i] = e === 0 ? s * f * 2 ** -24 : e === 31 ? (f ? NaN : s * Infinity) : s * (1 + f / 1024) * 2 ** (e - 15); } return t; })();
 export const half = v => HF[v];
 export function toFloat(h) { const o = new Float32Array(h.length); for (let i = 0; i < h.length; i++) o[i] = HF[h[i]]; return o; }
 
 const F = [[0, 1, 4, 2], [3, 5, 7, 6], [0, 1, 5, 3], [2, 4, 7, 6], [0, 2, 6, 3], [1, 4, 7, 5]];
-/** Outer faces of the cells for which keep(layer, col, row) is true, with smooth normals and feature edges. */
+/** Outer faces of the cells e for which keep(e) is true, with smooth normals and feature edges. */
 export function skin(D, keep) {
-  const { p, hex, layer, col, row, mirror } = D.a, ne = hex.length / 8, N = p.length / 3, seen = new Map(), P = i => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+  const { p, hex, side, mirror } = D.a, ne = hex.length / 8, N = p.length / 3, seen = new Map(), P = i => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
   for (let e = 0; e < ne; e++) {
-    const h = hex.subarray(8 * e, 8 * e + 8); let l = 1e9, c = 1e9, r = 1e9; for (const i of h) { l = Math.min(l, layer[i]); c = Math.min(c, col[i]); r = Math.min(r, row[i]); }
-    if (!keep(l, c, r)) continue;
+    if (!keep(e)) continue; const h = hex.subarray(8 * e, 8 * e + 8);
     let cx = 0, cy = 0, cz = 0; for (const i of h) { cx += p[3 * i] / 8; cy += p[3 * i + 1] / 8; cz += p[3 * i + 2] / 8; }
     for (const f of F) { const q = [h[f[0]], h[f[1]], h[f[2]], h[f[3]]], s = [...q].sort((x, y) => x - y), k = (s[0] * N + s[1]) * N + s[2]; if (seen.has(k)) seen.set(k, null); else seen.set(k, [q, cx, cy, cz]); }
   }
@@ -29,13 +36,13 @@ export function skin(D, keep) {
   }
   const pos = [], nr = [], nid = [], mir = [], idx = [], idxL = [], idxR = [], ids = new Map(), cs = Math.cos(32 * Math.PI / 180);
   const vert = (x, f) => { const n0 = nor[f], s = [0, 0, 0]; for (const g of at.get(x)) { const n = nor[g]; if (n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2] > cs) for (let i = 0; i < 3; i++) s[i] += n[i]; } const L = Math.hypot(...s); const k = x + '|' + s.map(v => Math.round(v / L * 60)).join(); let j = ids.get(k); if (j === undefined) { j = nid.length; ids.set(k, j); pos.push(...P(x)); nr.push(s[0] / L, s[1] / L, s[2] / L); nid.push(x); mir.push(mirror[x]); } return j; };
-  quads.forEach((q, f) => { const [a, b, c, d] = q.map(x => vert(x, f)); (q.every(x => col[x] === 0) ? idxL : q.every(x => col[x] === D.nc - 1) ? idxR : idx).push(a, b, c, a, c, d); });
+  quads.forEach((q, f) => { const [a, b, c, d] = q.map(x => vert(x, f)); (q.every(x => side[x] === 1) ? idxL : q.every(x => side[x] === 2) ? idxR : idx).push(a, b, c, a, c, d); });
   const ed = new Map(), mesh = [], feat = [];
   quads.forEach((q, f) => { for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], k = a < b ? a * N + b : b * N + a; if (ed.has(k)) ed.get(k).push(f); else ed.set(k, [f]); } });
   for (const [k, f] of ed) {
     const a = Math.floor(k / N), b = k % N; mesh.push(a, b);
-    const n0 = nor[f[0]], sharp = f.length < 2 || f.some(g => n0[0] * nor[g][0] + n0[1] * nor[g][1] + n0[2] * nor[g][2] < cs), side = i => col[i] === 0 || col[i] === D.nc - 1;
-    if (sharp) feat.push(a, b, col[a] === 0 && col[b] === 0 ? 1 : side(a) && side(b) ? 2 : 0);
+    const n0 = nor[f[0]], sharp = f.length < 2 || f.some(g => n0[0] * nor[g][0] + n0[1] * nor[g][1] + n0[2] * nor[g][2] < cs);
+    if (sharp) feat.push(a, b, side[a] === 1 && side[b] === 1 ? 1 : side[a] && side[b] ? 2 : 0);
   }
   const lines = L => { const o = { pos: [], nid: [], mir: [] }; for (const x of L) { o.pos.push(...P(x)); o.nid.push(x); o.mir.push(mirror[x]); } return o; };
   const inner = [], cutL = [], cutR = []; for (let i = 0; i < feat.length; i += 3) (feat[i + 2] === 1 ? cutL : feat[i + 2] ? cutR : inner).push(feat[i], feat[i + 1]);

@@ -14,7 +14,7 @@ RINGS = {"C": Ring(), "De": Ring(gear_location="De", module=6, teeth=198),
 
 @pytest.mark.parametrize("loc", list(RINGS))
 def test_mesh_volume_and_shape(loc):
-    r = RINGS[loc]; gm = build_mesh(r, h=1.2); f = HeatFEM(gm.p, gm.t)
+    r = RINGS[loc]; gm = build_mesh(r, h=2.0); f = HeatFEM(gm.p, gm.t)
     # gap area between root and tip circles by integrating the profile
     x, y, *_ = gap_profile(r); th = np.arctan2(x, y); R = np.hypot(x, y)
     pitch = 2*np.pi/r.teeth; s = 1 if r.internal else -1
@@ -31,6 +31,17 @@ def test_mesh_volume_and_shape(loc):
     ex = gear*(z1-z0) + rest
     print(loc, "mesh", f.vol.sum()*1e9, "exact", ex)
     assert abs(f.vol.sum()*1e9/ex - 1) < 0.005
+
+
+@pytest.mark.parametrize("ring", [Ring(), Ring(module=6, teeth=156), Ring(module=12, teeth=78, C=912), Ring(module=16, teeth=60, C=928),
+                                  Ring(gear_location="De", module=6, teeth=198), Ring(gear_location="De", module=8, teeth=148),
+                                  Ring(gear_location="A", module=6, teeth=188), Ring(gear_location="A", module=8, teeth=148, A=1200, De=1240)], ids=lambda r: f"{r.gear_location}-m{r.module:g}")
+def test_only_hexahedra_with_good_shape(ring):
+    """Every cell is a hexahedron with positive volume at all corners; the longest edge is at most 6 times the shortest."""
+    for h in (4.0, 2.5):
+        gm = build_mesh(ring, h=h); q = gm.info["quality"]; print(h, q)
+        assert gm.t.shape[0] == 8 and q["hexahedra_share"] == 1 and all(len(set(c)) == 8 for c in gm.t.T[::50])
+        assert q["edge_ratio_worst"] < 6 and q["edge_ratio_95"] < 5 and q["edge_ratio_median"] < 4 and q["scaled_jacobian_worst"] > 0.2 and q["corner_angle_over_150"] < 0.003
 
 
 def test_tooth_thickness_at_pitch_circle():
@@ -130,7 +141,7 @@ def test_martensite_hardness_level():
 
 
 def test_source_power_is_exact_and_stays_in_the_coil_zone():
-    gm = build_mesh(RINGS["C"], h=1.4); f = HeatFEM(gm.p, gm.t); m = Material("42CrMo4 Q+T")
+    gm = build_mesh(RINGS["C"], h=2.0); f = HeatFEM(gm.p, gm.t); m = Material("42CrMo4 Q+T")
     s = InductionSource(gm, f, m, Process()); T = np.full(f.n, 25.)
     q = s.unit(25., T, 2e4); assert np.isclose((q*f.vol).sum(), 1); assert q.min() >= 0
     z = gm.p[2]*1e3; assert (q*f.vol)[np.abs(z-25) > 10+6].sum() < 1e-3

@@ -35,7 +35,7 @@ def test_wrong_inputs_are_refused():
 
 
 def test_whole_chain_on_a_coarse_mesh():
-    o = run_distortion(h=4.5, dt=0.25, h_ring=5.0, setup=Setup(mech_dt=0.8)); d = o["measures"]["diameters"]
+    o = run_distortion(h=4.0, dt=0.25, h_ring=4.0, setup=Setup(mech_dt=0.8)); d = o["measures"]["diameters"]
     print({k: round(v["mean"], 3) for k, v in d.items()}, f"{o['wall']:.0f} s"); assert max(o[g]["residual"] for g in ("gap1", "gap2")) < 1e-3
     assert -0.5 < d["C"]["mean"] < 0 and -0.5 < d["DL"]["mean"] < 0 and 0 <= d["C"]["ovality"] < 0.02
     # the 3D field file: right-handed cells, closed seams between pitches, same shape as the measured one

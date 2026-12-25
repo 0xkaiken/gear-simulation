@@ -20,7 +20,7 @@ from ringsim.solver import simulate
 from ringsim.measure import surfaces
 
 
-def main(h=3.0, out="multigap.json", dt=0.2, mech_dt=0.4):
+def main(h=4.0, out="multigap.json", dt=0.2, mech_dt=0.4):
     t0 = time.time(); ring, pr, mat = Ring(), Process(), Material("42CrMo4 Q+T"); g = GapModel(ring, Setup(mech_dt=mech_dt, bolt_holes=0), h=h)
     gm, fem, z = g.gm, g.fem, ring.teeth; n = gm.p.shape[1]; al = 2*np.pi/z; rec = Recorder(mech_dt); r1 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec)
     mi = g.nm; ph0 = {k: np.zeros(n) for k in "AFPBM"}; ph0["O"] = np.ones(n)
@@ -90,4 +90,4 @@ def inherent_pitch(st, q, f3, fem, R, al):
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]; main(float(a[0]) if a else 3.0, a[1] if len(a) > 1 else "multigap.json")
+    a = sys.argv[1:]; main(float(a[0]) if a else 4.0, a[1] if len(a) > 1 else "multigap.json")

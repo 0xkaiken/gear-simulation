@@ -66,9 +66,9 @@ class Recorder:
 
 class GapModel:
     """Mesh, finite elements and ring stiffness shared by all runs of one ring."""
-    def __init__(self, ring, setup, h=3.0, h_ring=3.5, mesh=None, dz=1.0, depth=None, along=None):
+    def __init__(self, ring, setup, h=3.0, h_ring=3.0, mesh=None, dz=1.0):
         self.ring, self.setup = ring, setup
-        self.gm = mesh or build_mesh(ring, h=h, dz=dz, depth=depth or h / 2, along=along); self.fem = MechFEM(self.gm.p, self.gm.t)
+        self.gm = mesh or build_mesh(ring, h=h, dz=dz); self.fem = MechFEM(self.gm.p, self.gm.t)
         self.kw = dict(fixture=setup.fixture_stiffness or None, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d)
         gm, n3 = self.gm, 3 * self.gm.p.shape[1]
         self.chain = Chain(ring, h=h_ring, **self.kw)
@@ -175,15 +175,15 @@ def superpose(cr, U, order, scale=None):
     return np.fft.irfft(fU * a[:, None, None] + fM * b[:, None, None], n=z, axis=0)
 
 
-def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt=0.1, h_ring=3.5, dz=1.0, verbose=False, progress=None, depth=None, along=None):
+def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt=0.1, h_ring=3.0, dz=1.0, verbose=False, progress=None):
     """Full chain. Returns a dict with the local runs, the ring displacement and its measures.
-    Mesh: cells of about h mm; dz * h mm high along the scan; at most depth / 2 mm below the heated
-    surface (depth: h / 2 when left out). Refine by h alone: every direction then follows."""
+    Mesh: hexahedra with edges of h mm along the tooth surface and the scan, 0.27 h deep at the heated
+    surface. Refine by h alone: every direction then follows."""
     t0 = time.time(); ring, pr, setup = ring or Ring(), process or Process(), setup or Setup()
     mat = material if isinstance(material, Material) else Material(material or "42CrMo4 Q+T")
     say = lambda s: print(f"[{time.time()-t0:5.0f} s] {s}", flush=True) if verbose else None
     tell = lambda f: progress(f) if progress else None
-    g = GapModel(ring, setup, h=h, h_ring=h_ring, dz=dz, depth=depth, along=along); fem, gm = g.fem, g.gm; say(f"mesh {gm.info['nodes']} nodes, ring stiffness ready")
+    g = GapModel(ring, setup, h=h, h_ring=h_ring, dz=dz); fem, gm = g.fem, g.gm; say(f"mesh {gm.info['nodes']} nodes, ring stiffness ready")
     # first gap: neighbours not hardened
     rec = Recorder(setup.mech_dt); r1 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec); say(f"gap 1 heat, {len(rec.out)} stress steps"); tell(.15)
     st = State(fem); fext = None

@@ -57,7 +57,7 @@
  "setup": {
   "order": "sequential",
   "fixture_stiffness": 0.0,
-  "bolt_holes": 36,
+  "bolt_holes": 0,
   "bolt_hole_d": 14.0,
   "prior_hoop_stress": 0.0,
   "tempering": false,
@@ -66,9 +66,9 @@
   "mech_dt": 0.3
  },
  "ring_mesh": {
-  "h": 4.0,
+  "h": 3.0,
   "dt": 0.1,
-  "h_ring": 3.5
+  "h_ring": 3.0
  },
  "spread": true,
  "preset": "Internal gear, module 14, C45 normalized"

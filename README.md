@@ -22,22 +22,24 @@ Change any input in `case.json` with a text editor. `process_units` in that file
 Set `gear_location` to `C` (internal), `De` or `A`. `material.name` can be `42CrMo4 Q+T`, `42CrMo4 normalized`,
 `C45 Q+T`, `C45 normalized` or `50Mn normalized`. Any material value can be replaced under `material.overrides`.
 
-`mesh.h` sets the mesh: 1.4 for everyday runs, 1.0 or 0.7 for a check (each step finer takes several times longer).
-`mesh.dt` is the time step in seconds.
+The mesh consists of hexahedra only. `mesh.h` is the edge length in mm along the tooth surface and along the scan; the cells
+start 0.27 times as deep below the heated surface and grow from there. Everyday runs: 2; check: 1.5. Teeth below module 14 get
+smaller cells, at most 0.3 module. `mesh.dt` is the time step in seconds.
 
-`ring_mesh.h` sets the mesh of the ring calculation: 5 for a quick comparison, 3 for everyday runs, 2.5 for a check.
-It refines the tooth section, the depth below the surface and the height along the scan together. Example ring, five full runs
-fitted against the mesh size; run times on a laptop with an Intel i5-12450H:
+Cell shape, eight test gears (module 6 to 16, gear on C, De or A): at least 96 % of the cells have an aspect ratio of 4 or less, the
+worst below 5 (6 at `h` 1.5). At most 0.2 % of the cells have a scaled Jacobian below 0.5; they lie where the tooth gap meets a flange. Sandia's
+guide calls 1 to 4 and 0.5 to 1 acceptable. `mesh.info["quality"]` gives these figures for every run.
 
-| `h` | Time | Estimated error left: C, DL, Di | Flatness | Pitch deviation |
-|---|---|---|---|---|
-| 6 | 3 min | 6 to 9 % | 22 % | 38 % |
-| 5 | 4 min | 4 to 6 % | 15 % | 26 % |
-| 4 | 9 min | 3 to 4 % | 10 % | 17 % |
-| 3 | 22 min | 1 to 2 % | 5 % | 9 % |
+`ring_mesh.h` sets the mesh of the ring calculation the same way.
 
-Coarser meshes give too small changes (Di: too large). On top of this the results scatter by 2 to 4 % from mesh to mesh, warp by
-4 to 7 %, because the edge of the hardened layer is thinner than a cell. The interface includes both in its ranges.
+| `h` in mm | Nodes, example ring | Time for one ring | Use |
+|---|---|---|---|
+| 4 | 7,794 | 4.4 min | quick look, comparing designs |
+| 3 | 14,781 | 9.5 min | everyday runs |
+| 2.5 | 21,252 | being measured | check |
+| 2 | 37,701 | being measured | final check |
+
+Times: 4 cores, 15 GB RAM, `h_ring` 3.5, without the range runs. The error of each mesh size is being measured with version 0.5.0.
 
 `ringsim/fields.py` saves all 3D results of a run in one `.npz` file; its first lines describe the content.
 
@@ -75,7 +77,8 @@ Pitch deviations and surface temperature can be written down but are not used in
 
 ### Ring distortion
 
-- Only the tooth gap is heated: root and flanks, up to `coverage` of the profile. The ring itself only receives conducted heat.
+- Only the gear is heat treated: the coil heats the root and flanks of the tooth gap, up to `coverage` of the profile. Behind the teeth the
+  ring only receives conducted heat; in the example ring hardening ends 2.3 mm behind the tooth base.
 - Two gaps are calculated one after the other, the second next to an already hardened one. Stress model: elastic-plastic with
   isotropic hardening, transformation strain, transformation plasticity and tempering of the neighbour. The rest of the ring
   resists with its own stiffness.

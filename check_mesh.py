@@ -37,8 +37,8 @@ def transfer(a, b):
     return sp.diags(1 / s) @ M
 
 
-def heat(h, folder, name=None, dz=1.5, depth=None, along=None, dt=0.1):
-    ring, pr, mat = Ring(), Process(), Material("42CrMo4 Q+T"); gm = build_mesh(ring, h=h, dz=dz, depth=depth, along=along); t = time.time(); rec = D.Recorder(0.3); r1 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec)
+def heat(h, folder, name=None, dz=1.0, dt=0.1):
+    ring, pr, mat = Ring(), Process(), Material("42CrMo4 Q+T"); gm = build_mesh(ring, h=h, dz=dz); t = time.time(); rec = D.Recorder(0.3); r1 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec)
     q = np.array([[-np.cos(2*np.pi/ring.teeth), np.sin(2*np.pi/ring.teeth), 0], [np.sin(2*np.pi/ring.teeth), np.cos(2*np.pi/ring.teeth), 0], [0, 0, 1]]); mi = cKDTree(gm.p.T).query(gm.p.T @ q.T)[1]
     ph = {k: v[mi] for k, v in r1.phases.items()}; rec2 = D.Recorder(0.3)
     r2 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec2, state0=dict(phases=ph, HP=r1.HP[mi], vr700=r1.vr0[mi], T=r1.T[mi]))
@@ -46,8 +46,8 @@ def heat(h, folder, name=None, dz=1.5, depth=None, along=None, dt=0.1):
     pickle.dump(dict(gm=gm, a=rec.out, b=rec2.out, ph=ph), open(Path(folder) / f"heat_{name or format(h, 'g')}.pkl", "wb")); print(f"heat {name or h}: {gm.info['nodes']} nodes, {time.time()-t:.0f} s, martensite {vol(r1)} {vol(r2)} mm3")
 
 
-def stress(hh, h, folder, depth=None, dz=1.5, along=None, hr=3.5):
-    tag = f'_d{depth:g}_z{dz:g}_a{along or h:g}' if depth else ''; t = time.time(); k = pickle.load(open(Path(folder) / f"heat_{hh}.pkl", "rb")); ring, mat, setup = Ring(), Material("42CrMo4 Q+T"), D.Setup(); g = D.GapModel(ring, setup, mesh=MESH, h=h, dz=dz, depth=depth, along=along, h_ring=hr); W = transfer(k["gm"], g.gm)
+def stress(hh, h, folder, dz=1.0, hr=3.0):
+    tag = f'_z{dz:g}' if dz != 1 else ''; t = time.time(); k = pickle.load(open(Path(folder) / f"heat_{hh}.pkl", "rb")); ring, mat, setup = Ring(), Material("42CrMo4 Q+T"), D.Setup(); g = D.GapModel(ring, setup, mesh=MESH, h=h, dz=dz, h_ring=hr); W = transfer(k["gm"], g.gm)
     ex = lambda o: [(t_, W @ T, {q: W @ v for q, v in p.items()}, W @ HP) for t_, T, p, HP in o]; n = g.gm.p.shape[1]
     p0 = {q: np.zeros(n) for q in "AFPBM"}; p0["O"] = np.ones(n); m1 = D.stress_history(g, mat, ex(k["a"]), State(g.fem), None, p0)
     m2 = D.stress_history(g, mat, ex(k["b"]), g.mirror_state(m1["state"], m1["eps"]), g.fem.force(g.mirror_tensor(m1["stress"])), {q: W @ v for q, v in k["ph"].items()})

@@ -16,7 +16,7 @@ with a:
     if p.exists():
         c1, c2 = st.columns(2); c1.download_button("Download PDF", p.read_bytes(), f"{n}.pdf", width="stretch", icon=":material/download:"); c2.download_button("Download Excel", x.read_bytes(), f"{n}.xlsx", width="stretch", icon=":material/download:")
     st.subheader("Pictures in the report")
-    if not run["pictures"]: st.write("The report draws its own pictures. To add your own view, open Result, turn the ring, and choose “Add picture to the report”.")
+    if not run["pictures"]: st.write("The report draws its own pictures. To add your own view, open Result, turn the gear, and choose “Add picture to the report”.")
     for q in run["pictures"]:
         st.image(str(q["file"]), q["caption"])
         if st.button("Remove", key=str(q["file"])): q["file"].unlink(); q["file"].with_suffix(".json").unlink(); st.rerun()

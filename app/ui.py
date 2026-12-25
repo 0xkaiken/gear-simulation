@@ -10,17 +10,11 @@ import store
 LABEL_LONG = "Uncalibrated, trend only"
 _view = st.components.v1.declare_component("ring3d", path=str(Path(__file__).parent / "viewer"))
 BLUE, ORANGE, GREY = "#257de0", "#f47230", "#8a949e"
-SHORT = {"C, tooth-tip diameter of the bore gear": "C, tooth tips", "De, flange outer diameter": "De, flange outside", "A, body outer diameter": "A, body outside", "Di, flange inner diameter": "Di, flange inside",
-         "DL, at the raceway": "DL, raceway", "Root diameter of the gear": "Tooth root diameter", "Tooth thickness at the pitch circle": "Tooth thickness"}
-KIND = {"heat": "Heat check", "ring": "Full ring"}
+KIND = {"heat": "One gap", "gear": "Hardening only", "ring": "Hardening and distortion"}
 
 
-def view3d(src, key, height=680, title="", label="", dims=None, limit=550, holes=(36, 14), report=False):
-    return _view(src=src, title=title, label=label, dims=dims, limit=limit, holes=list(holes), height=height, report=report, key=key, default=None)
-
-
-def short(n):
-    a, s, b = n.partition(":"); return SHORT.get(a, a) + ("" if not s or b.strip() == "mean change" else "," + b)
+def view3d(src, key, height=680, title="", label="", dims=None, limit=550, report=False):
+    return _view(src=src, title=title, label=label, dims=dims, limit=limit, height=height, report=report, key=key, default=None)
 
 
 def sg(v, d=3): return ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):.{d}f}"
@@ -37,7 +31,7 @@ def dims_of(run, rows):
     r = run["case"]["ring"]; out = []
     for q in rows:
         k = q["name"].split(",")[0]
-        if q["name"].endswith(": mean change") and k in ("C", "De", "A", "DL", "Di"): out.append(dict(key=k, dia=r[k], value=q["value"], lo=q["lo"], hi=q["hi"]))
+        if q["name"].endswith(": mean change") and k in (r["gear_location"], "DL"): out.append(dict(key="Tooth tips" if k == r["gear_location"] else "Raceway" if k == "DL" else "Shoulder", dia=r[k], value=q["value"], lo=q["lo"], hi=q["hi"]))
     return sorted(out, key=lambda d: -d["dia"])
 
 
@@ -53,7 +47,7 @@ def lines(df, x, y, c, xt, yt, dom=None, colors=None, height=300, zero=False, da
 
 def range_chart(rows, height=None):
     """Value as a dot, range as a bar."""
-    df = pd.DataFrame([dict(what=short(q["name"]), value=q["value"], lo=q["lo"], hi=q["hi"]) for q in rows]); y = alt.Y("what", sort=None, title=None, axis=alt.Axis(labelLimit=240))
+    df = pd.DataFrame([dict(what=q["label"], value=q["value"], lo=q["lo"], hi=q["hi"]) for q in rows]); y = alt.Y("what", sort=None, title=None, axis=alt.Axis(labelLimit=240))
     tip = [alt.Tooltip("what", title=" "), alt.Tooltip("value", title="Result, mm", format="+.3f"), alt.Tooltip("lo", title="From, mm", format="+.3f"), alt.Tooltip("hi", title="To, mm", format="+.3f")]
     zero = alt.Chart(pd.DataFrame(dict(x=[0]))).mark_rule(color="#8a949e").encode(x="x")
     a = alt.Chart(df).mark_bar(height=8, cornerRadius=4, color="#b9d5f3").encode(x=alt.X("lo", title="Change (mm)"), x2="hi", y=y, tooltip=tip); b = alt.Chart(df).mark_circle(size=90, color=BLUE, opacity=1).encode(x="value", y=y, tooltip=tip)
@@ -61,19 +55,25 @@ def range_chart(rows, height=None):
 
 
 def table(rows):
-    return pd.DataFrame([{"Quantity": short(q["name"]), "Result (mm)": q["value"], "From (mm)": q["lo"], "To (mm)": q["hi"], "Meaning": q["note"]} for q in rows])
+    return pd.DataFrame([{"Quantity": q["label"], "Result (mm)": q["value"], "From (mm)": q["lo"], "To (mm)": q["hi"], "Meaning": q["note"]} for q in rows])
 
 
 def show_table(rows):
-    f = st.column_config.NumberColumn(format="%+.3f"); st.dataframe(table(rows), hide_index=True, width="stretch", height=min(36 * len(rows) + 40, 620), column_config={"Result (mm)": f, "From (mm)": f, "To (mm)": f, "Meaning": st.column_config.TextColumn(width="large")})
+    f = st.column_config.NumberColumn(format="%+.3f"); st.dataframe(table(rows), hide_index=True, width="stretch", height=min(36 * len(rows) + 40, 620), column_config={"Result (mm)": f, "From (mm)": f, "To (mm)": f, "Quantity": st.column_config.TextColumn(width="medium"), "Meaning": st.column_config.TextColumn(width="medium")})
+
+
+def mesh_rows(q):
+    """Shape of the cells for the table of checks; empty for runs made before it was recorded."""
+    if not q: return []
+    e, w, p = (q.get(k) for k in ("edge_ratio_median", "edge_ratio_worst", "edge_ratio_95")); return [("Longest to shortest cell edge", f"typical {e:.1f}, 95 % below {p:.1f}, worst {w:.1f}", "1 is a cube")] + ([("Worst corner angle", f"{q['corner_angle_worst']:.0f}°", "90° is ideal")] if q.get("corner_angle_worst") else [])
 
 
 def warn_note(w):
     """What a solver warning means for the reader."""
     if not w.startswith("Plastic strain reaches"): return ""
-    return " This is the highest value at a single point, usually at the surface of the tooth root. It hardly touches the ring's size, but local values at the root surface are less certain."
+    return " This is the highest value at a single point, usually at the surface of the tooth root. It hardly touches the gear's size, but local values at the root surface are less certain."
 
 
 def label_note(run):
     why = run["res"].get("label_reasons") or []; t = run["res"].get("label", LABEL_LONG)
-    return t[0].upper() + t[1:], "; ".join(why)
+    return t[0].upper() + t[1:], "; ".join(why).replace("ring", "part")

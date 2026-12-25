@@ -94,7 +94,7 @@ def default_case():
     from ringsim.run_ring import add_setup
     c = add_setup(d())
     for k in ("process_units", "setup_units", "mesh", "note"): c.pop(k, None)
-    c.update(title="New ring", kind="ring", spread=True, ring_mesh=dict(h=4.0, dt=0.1, h_ring=3.5)); return c
+    c.update(title="New gear", kind="ring", spread=True, ring_mesh=dict(h=3.0, dt=0.1, h_ring=3.0)); c["setup"].update(bolt_holes=0, tempering=False); return c
 
 
 def presets(): return {read(p)["preset"]: p for p in sorted(PRESETS.glob("*.json")) if read(p) and "preset" in read(p)}

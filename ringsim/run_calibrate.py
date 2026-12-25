@@ -56,7 +56,7 @@ def main(argv=None):
             print(f"{m.code}: {len(m.rows)} usable values" + (" (made-up data)" if m.synthetic else "")); [print("  note:", q) for q in m.notes]; [print("  left out:", q) for q in m.skipped]
         if a.do == "check": return
         out = Path(a.out); say = lambda t: print(t, flush=True)
-        cal = fit(data, Runner(out.parent / "calibration_runs", a.workers, say), dict(h=a.mesh, dt=a.dt, h_ring=3.5), max_runs=a.rounds, say=say)
+        cal = fit(data, Runner(out.parent / "calibration_runs", a.workers, say), dict(h=a.mesh, dt=a.dt, h_ring=3.0), max_runs=a.rounds, say=say)
     except (ValueError, TypeError, FileNotFoundError, FileExistsError, RuntimeError) as e:
         sys.exit(f"Input problem: {e}")
     out.write_text(json.dumps(cal, indent=1), encoding="utf-8"); t = "\n".join(report(cal, data)); out.with_suffix(".txt").write_text(t, encoding="utf-8"); print("\n" + t)

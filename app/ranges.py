@@ -11,7 +11,11 @@ import json
 import numpy as np
 from pathlib import Path
 
+from ringsim import __version__
+
 REF = json.loads((Path(__file__).parent / "reference.json").read_text(encoding="utf-8"))
+CHECKED = REF["solver"] == __version__                    # False until the mesh series has been repeated with this solver
+NOTE = "" if CHECKED else f" The mesh error of solver {__version__} is still being checked; the value used here was measured with version {REF['solver']}."
 
 
 def generic(name):
@@ -36,6 +40,22 @@ def mesh_error(name, h, loc="C"):
     return float(np.interp(h * h, x, c)), float(np.interp(h * h, x, s))
 
 
+NAMES = {"C, ": "Shoulder diameter", "De, ": "Shoulder diameter", "A, ": "Body diameter", "Di, ": "Shoulder diameter", "DL, ": "Raceway diameter (DL)", "Root d": "Tooth root diameter", "Tooth t": "Tooth thickness"}
+GEAR = ("Root", "Tooth", "Prof", "Lead", "Sing", "Total")
+
+
+def describe(name, loc):
+    """(name on the page, "gear" or "body"). The body is not heat treated; it only follows the teeth."""
+    head, _, tail = name.partition(":"); tail = tail.strip(); tip = name.startswith(loc + ", ")
+    t = "Tooth tip diameter" if tip else next((v for k, v in NAMES.items() if name.startswith(k)), head).replace("upper face", "face at the scan start").replace("lower face", "face at the scan end")
+    return t + ("" if tail in ("", "mean change") else ", " + tail), "gear" if tip or name.startswith(GEAR) else "body"
+
+
+def main(rows, part=None):
+    """The rows worth a chart: mean size changes, flatness and warp."""
+    return [q for q in rows if (q["name"].endswith("mean change") or q["name"].startswith(("Flat", "Axial"))) and part in (None, q["part"])]
+
+
 def add(run):
     """Rows of a run with lo and hi; also says where the range comes from."""
     r, c = run["res"], run["case"]; loc = c["ring"]["gear_location"]; h = c["ring_mesh"]["h"]; cal = bool(c.get("calibration")); half = r.get("half_range"); out = []
@@ -45,8 +65,8 @@ def add(run):
         else: w = abs(v) * (_find(REF["relative"], q["name"], loc) or 0.35)
         w = (1 + corr) * (w*w + (sc * v) ** 2) ** .5; lo, hi = min(v, fine - w), max(v, fine + w)
         if any(k in q["name"] for k in ("ovality", "Flatness", "range", "deviation")): lo = max(lo, 0.0)     # peak to valley is never negative
-        out.append(dict(q, lo=lo, hi=hi, fine=fine))
-    src = "calibration on measured rings" if cal and c["calibration"].get("data_kind") == "real" else "calibration on made-up rings" if cal else "coarse runs of this design" if half else "the reference ring, in per cent (this design's own range was not calculated)"
+        lab, part = describe(q["name"], loc); note = q["note"].replace("lower end minus upper end", "scan end minus scan start").replace("downwards in the drawing", "towards the scan end"); out.append(dict(q, lo=lo, hi=hi, fine=fine, label=lab, part=part, note=note))
+    src = "calibration on measured parts" if cal and c["calibration"].get("data_kind") == "real" else "calibration on made-up parts" if cal else "coarse runs of this design" if half else "the reference gear, in per cent (this design's own range was not calculated)"
     return out, src
 
 
@@ -56,6 +76,6 @@ def allowance(rows, margin=1.0):
     for n, q in by.items():
         if n.endswith(": mean change") and "Tooth thickness" not in n and "Root" not in n:
             o = by.get(n.replace("mean change", "ovality"), dict(hi=0)); t = by.get(n.replace("mean change", "taper"), dict(lo=0, hi=0)); big = max(abs(q["lo"]), abs(q["hi"])); tp = max(abs(t["lo"]), abs(t["hi"]))
-            out.append(dict(place=n.split(":")[0], stock=margin * (big / 2 + o["hi"] / 2 + tp / 4), side="per side", size=q["value"], taper=t.get("value", 0)))
-        if n.startswith("Flatness"): out.append(dict(place=n.replace("Flatness of the ", "").capitalize(), stock=margin * q["hi"], side="on the face", size=q["value"], taper=None))
+            out.append(dict(place=q["label"], stock=margin * (big / 2 + o["hi"] / 2 + tp / 4), side="per side", size=q["value"], taper=t.get("value", 0)))
+        if n.startswith("Flatness"): out.append(dict(place=q["label"].replace("Flatness of the ", "").capitalize(), stock=margin * q["hi"], side="on the face", size=q["value"], taper=None))
     return out

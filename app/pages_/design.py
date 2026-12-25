@@ -3,27 +3,66 @@ import copy, json
 import numpy as np
 import pandas as pd
 import streamlit as st
-import store, ui
+import gear, ranges, store, ui
 from ringsim.distortion import SETUP_RANGES, Setup
 from ringsim.geometry import Ring
 from ringsim.materials import Material, _DB, names
 from ringsim.process import RANGES, Process
 
-S = st.session_state
+S = st.session_state; MESH = store.read(store.APP / "mesh_options.json")
 if "case" not in S: S.case, S.v = store.default_case(), 0
 c = S.case
+if "gear" not in c: c["gear"] = gear.from_ring(c["ring"])
 
 
 def reset(case, title=None):
-    S.case = copy.deepcopy(case); S.v += 1
+    S.case = copy.deepcopy(case); S.case["gear"] = gear.from_ring(S.case["ring"]); S.v += 1
     if title: S.case["title"] = title
 
 
-def num(sec, key, label, unit, lo, hi, step=None, help=None, fmt=None, disabled=False):
+# what each setting means, shown under its field
+MEAN = dict(
+    module="Tooth size: reference diameter divided by the number of teeth. Larger means bigger teeth, which take longer to heat.",
+    teeth="Together with the module this sets the gear's diameter.",
+    face="Length of the teeth, which the coil scans.",
+    pressure_angle="Slope of the tooth flanks. 20° is the usual value.",
+    addendum="Height from the reference circle to the tip.", dedendum="Depth from the reference circle to the root.",
+    fillet="Rounding at the bottom of the gap. Reduced by itself where the gap is too narrow.",
+    wall="Untreated steel. It draws heat out of the teeth and holds them while they cool.",
+    target_temperature="Hottest point on the tooth surface. Higher means a deeper hard layer, but coarser grain. Usual range 900 to 1100.",
+    power_limit="The generator can't give more than this. If it is too low, the surface temperature is not reached.",
+    coil_power="Power taken by the coil. More power means hotter and deeper.",
+    efficiency="Share of the coil's power that arrives in the steel as heat.",
+    frequency="Lower frequency lets the current flow deeper and heats a thicker layer. Higher heats a thinner one.",
+    scan_speed="How fast the coil moves along the tooth. Slower gives the heat more time to flow inwards.",
+    coil_length="Length of the heated zone along the tooth. A longer coil heats each point for longer.",
+    air_gap="Distance from coil to steel. A wider gap blurs the ends of the heated zone. Its effect on power is part of the efficiency.",
+    heat_up_time="Time to reach full heat while the coil stands at the start.",
+    start_dwell="Waiting at full heat before the coil moves. Longer means deeper at the start.",
+    end_dwell="Waiting at the last position before the power goes off. Longer means deeper at the end.",
+    end_clearance="The coil stops this far from the shoulder. The teeth beyond it stay softer.",
+    root_weight="Heat on the tooth root compared with the flanks. More makes the root layer deeper.",
+    flank_weight="Heat on the flanks compared with the root. Only the ratio of the two matters.",
+    coverage="How far up the flank the coil heats. 1 is up to the tooth tip.",
+    end_reduction_length="Lowers the power over this last stretch, to avoid overheating at the end. 0 switches it off.",
+    end_power_factor="Share of the power left at the very end. 1 means no reduction.",
+    initial_temperature="Temperature of the gear before the coil starts, for example after preheating.",
+    quench_htc="How strongly the spray cools. It depends on medium, flow and nozzle. The start value is a placeholder.",
+    quench_temperature="Temperature of the water or polymer solution.",
+    quench_distance="Gap between the coil and the spray behind it. Larger lets the heat spread before cooling starts.",
+    quench_length="Length of the cooled zone behind the coil.",
+    end_quench_delay="Time from power off until the spray cools the whole tooth.",
+    prior_hoop_stress="Stress left in the steel by turning or rolling. Plus is tension, minus is compression. 0 if not known.",
+    dt="Time between two steps of the heat calculation. Smaller is more exact and slower.",
+    mech_dt="Time between two steps of the stress calculation. Smaller is more exact and slower.")
+
+
+def num(sec, key, label, unit, lo, hi, step=None, help=None, fmt=None, disabled=False, means=None):
     v = c[sec][key]; whole = isinstance(v, int) and not isinstance(v, bool)
     step = step or (1 if whole else 1.0); k = f"{sec}.{key}.{S.v}"
     lo, hi, v, step = (int if whole else float)(lo), (int if whole else float)(hi), (int if whole else float)(v), (int if whole else float)(step)
     c[sec][key] = st.number_input(f"{label} ({unit})" if unit not in ("", "-") else label, lo, hi, min(max(v, lo), hi), step, key=k, help=((help + ". ") if help else "") + f"Allowed: {lo:g} to {hi:g}{' ' + unit if unit not in ('', '-') else ''}.", format=fmt or (None if whole else "%g"), disabled=disabled)
+    if means or key in MEAN: st.caption(means or MEAN[key])
 
 
 def pro(key, label, step=None, help=None, **k):
@@ -37,14 +76,14 @@ def grid(items, n=2):
 
 
 top = st.columns([3, 2.2, 1.6, 1.6], vertical_alignment="bottom")
-c["title"] = top[0].text_input("Name of this design", c.get("title", "New ring"), key=f"title.{S.v}")
+c["title"] = top[0].text_input("Name of this design", c.get("title", "New gear"), key=f"title.{S.v}")
 pre = store.presets(); pick = top[1].selectbox("Start from a preset", list(pre), index=None, placeholder="Choose a preset", key=f"pick.{S.v}")
 if top[2].button("Load preset", width="stretch", disabled=pick is None):
     q = store.default_case(); q.update({k: v for k, v in store.read(pre[pick]).items() if k != "preset"}); reset(q, pick); st.rerun()
 with top[3].popover("Save as preset", width="stretch"):
     n = st.text_input("Preset name", c["title"])
     if st.button("Save preset", type="primary", disabled=not n.strip()): store.save_preset(n.strip(), c); st.toast(f"Saved preset {n}"); st.rerun()
-    st.download_button("Download this design (JSON)", json.dumps(c, indent=1), f"{store.slug(c['title'])}.json"); up = st.file_uploader("Load a design file", "json", key=f"up.{S.v}")
+    st.download_button("Download this design (JSON)", json.dumps({k: v for k, v in c.items() if k != "gear"}, indent=1), f"{store.slug(c['title'])}.json"); up = st.file_uploader("Load a design file", "json", key=f"up.{S.v}")
     if up is not None:
         try: q = store.default_case(); q.update(json.loads(up.getvalue())); Ring(**q["ring"]); Process(**q["process"]); Setup(**q["setup"]); reset(q); st.rerun()
         except (ValueError, TypeError, KeyError) as e: st.error(f"This file can't be used: {e}")
@@ -52,55 +91,35 @@ with top[3].popover("Save as preset", width="stretch"):
 left, right = st.columns([5, 7], gap="large")
 problem = None
 with left:
-    tabs = st.tabs(["Ring", "Heating", "Quench", "Fixture and order", "Steel", "Calculation"])
-    R = c["ring"]
+    tabs = st.tabs(["Gear", "Heating", "Quench", "Steel", "Distortion", "Calculation"]); g = c["gear"]
     with tabs[0]:
-        LOC = {"C": "C, bore (internal gear)", "De": "De, flange outside", "A": "A, body outside"}
-
-        def moved():
-            g = S[f"loc.{S.v}"]; R.update(gear_location=g, **{"C": dict(module=14.0, teeth=68, C=924.0), "De": dict(module=8.0, teeth=148, De=1200.0), "A": dict(module=8.0, teeth=148, A=1200.0, De=1260.0, Le=1230.0)}[g]); S.v += 1
-        st.selectbox("Gear position", list(LOC), list(LOC).index(R["gear_location"]), format_func=LOC.get, key=f"loc.{S.v}", on_change=moved, help="Changing the position also sets a matching module and tooth count.")
-        grid([lambda: num("ring", "module", "Module", "mm", 1, 40, 1.0), lambda: num("ring", "teeth", "Number of teeth", "", 12, 400)])
-        tip = {"C": "C", "De": "De", "A": "A"}[R["gear_location"]]; s = -1 if tip == "C" else 1; dt = R["module"] * (R["teeth"] + 2 * s * R["addendum"])
-        auto = st.checkbox(f"Take {tip} from module and teeth ({dt:.1f} mm)", True, key=f"auto.{S.v}")
-        if auto: R[tip] = float(dt)
-        L = dict(De="De, flange outside", Le="Le, bolt circle, outer ring", A="A, body outside", DL="DL, raceway", C="C, bore", Li="Li, bolt circle, inner ring", Di="Di, flange inside", H="H, bearing height", He="He, outer ring height", Hi="Hi, inner ring height", flange="Flange thickness")
-
-        def size(k):
-            if k == tip and auto: st.text_input(f"{L[k]} (mm)", f"{R[k]:.1f}", disabled=True, key=f"ring.{k}.auto.{S.v}.{R[k]}")
-            else: num("ring", k, L[k], "mm", 2 if k in ("H", "He", "Hi", "flange") else 50, 500 if k in ("H", "He", "Hi", "flange") else 6000, 1.0)
-        grid([lambda k=k: size(k) for k in ("De", "Le", "A", "DL", "C", "Li", "Di", "H", "He", "Hi", "flange")])
-        grid([lambda: num("setup", "bolt_holes", "Bolt holes", "", 0, 400), lambda: num("setup", "bolt_hole_d", "Bolt hole diameter", "mm", 0, 100, 1.0)])
+        def moved(): k = S[f"kind.{S.v}"]; g.update(gear.START[k], kind=k); S.v += 1
+        st.selectbox("Gear", list(gear.KINDS), list(gear.KINDS).index(g["kind"]), format_func=gear.KINDS.get, key=f"kind.{S.v}", on_change=moved, help="Changing the type also sets matching starting values.")
+        grid([lambda: num("gear", "module", "Module", "mm", 1, 40, 1.0), lambda: num("gear", "teeth", "Number of teeth", "", 12, 400), lambda: num("gear", "face", "Face width", "mm", 4, 500, 1.0)])
+        tip, root = gear.radii(g["module"], g["teeth"], g["kind"] == "C", g["addendum"], g["dedendum"]); st.caption(f"Tooth tip diameter {2 * tip:.1f} mm, tooth root diameter {2 * root:.1f} mm, from module and teeth.")
         with st.expander("Tooth shape"):
-            grid([lambda: num("ring", "pressure_angle", "Pressure angle", "°", 14, 30, .5), lambda: num("ring", "addendum", "Tooth head height", "× module", .6, 1.3, .05), lambda: num("ring", "dedendum", "Tooth foot height", "× module", .9, 1.6, .05), lambda: num("ring", "fillet", "Root radius", "× module", .1, .5, .01, "Reduced by itself where the gap is too narrow")])
+            grid([lambda: num("gear", "pressure_angle", "Pressure angle", "°", 14, 30, .5), lambda: num("gear", "addendum", "Tooth head height", "× module", .6, 1.3, .05), lambda: num("gear", "dedendum", "Tooth foot height", "× module", .9, 1.6, .05), lambda: num("gear", "fillet", "Root radius", "× module", .1, .5, .01)])
+        st.markdown("**Steel around the gear, not heat treated**"); L = gear.LABELS[g["kind"]]
+        grid([lambda: num("gear", "wall", "Thickness behind the tooth root", "mm", 5, 1000, 1.0), lambda: num("gear", "shoulder", L[0], "mm", 2, 500, 1.0, means="Untreated steel beside the teeth. It holds them while they cool." if g["kind"] == "De" else "Untreated steel at the end of the teeth. The coil can't pass it, so the teeth stay softer there."), lambda: num("gear", "depth", L[1], "mm", 1, 500, 1.0, means="Untreated steel. A higher one is stiffer and changes how the gear distorts.")])
     P = c["process"]
     with tabs[1]:
-        m = st.segmented_control("Control", ["temperature", "power"], default=P["control"], format_func=dict(temperature="Hold a surface temperature", power="Fixed power").get, key=f"ctl.{S.v}"); P["control"] = m or P["control"]; hold = P["control"] == "temperature"
-        grid([lambda: pro("target_temperature", "Surface temperature", 10, "Usual range 900 to 1100", disabled=not hold), lambda: pro("power_limit", "Largest power at the coil", 5, disabled=not hold), lambda: pro("coil_power", "Power at the coil", 1, disabled=hold), lambda: pro("efficiency", "Efficiency, coil to steel", .05),
-              lambda: pro("frequency", "Frequency", 1), lambda: pro("scan_speed", "Scan speed", .5), lambda: pro("coil_length", "Coil length", 1), lambda: pro("air_gap", "Air gap", .5, "Sets how sharply the heated zone ends along the tooth, and the drawing of the coil"),
-              lambda: pro("heat_up_time", "Heat-up time at the start", .5), lambda: pro("start_dwell", "Dwell at the start", .5), lambda: pro("end_dwell", "Dwell at the end", .5), lambda: pro("end_clearance", "Coil to flange, at the end", .5)])
+        m = st.segmented_control("Control", ["temperature", "power"], default=P["control"], format_func=dict(temperature="Hold a surface temperature", power="Fixed power").get, key=f"ctl.{S.v}"); st.caption("Hold a surface temperature: the program finds the power that keeps it. Fixed power: you enter the power, and the temperature follows."); P["control"] = m or P["control"]; hold = P["control"] == "temperature"; some = lambda items: grid([f for k, f in items if k not in gear.unused(P, g["kind"])])
+        some([("target_temperature", lambda: pro("target_temperature", "Surface temperature", 10)), ("power_limit", lambda: pro("power_limit", "Largest power at the coil", 5)), ("coil_power", lambda: pro("coil_power", "Power at the coil", 1)), ("efficiency", lambda: pro("efficiency", "Efficiency, coil to steel", .05)),
+              ("frequency", lambda: pro("frequency", "Frequency", 1)), ("scan_speed", lambda: pro("scan_speed", "Scan speed", .5)), ("coil_length", lambda: pro("coil_length", "Coil length", 1)), ("air_gap", lambda: pro("air_gap", "Air gap", .5)),
+              ("heat_up_time", lambda: pro("heat_up_time", "Heat-up time at the start", .5)), ("start_dwell", lambda: pro("start_dwell", "Dwell at the start", .5)), ("end_dwell", lambda: pro("end_dwell", "Dwell at the end", .5)), ("end_clearance", lambda: pro("end_clearance", "Coil to shoulder, at the end", .5))])
         if hold and P["target_temperature"] > 1000: st.warning("Above 1000 °C the austenite grain can grow. This limit is provisional and unverified.")
         with st.expander("Heat pattern and power at the end"):
-            grid([lambda: pro("root_weight", "Heat on the root", .1, "Relative to the flanks"), lambda: pro("flank_weight", "Heat on the flanks", .1), lambda: pro("coverage", "Heated share of the flank profile", .05, "1 = up to the tooth tip"), lambda: pro("end_reduction_length", "Power reduced over the last", 1), lambda: pro("end_power_factor", "Power left at the end", .05, "1 = no reduction"), lambda: pro("initial_temperature", "Ring temperature at the start", 5), lambda: pro("initial_grain", "Grain size at the start", 1), lambda: pro("emissivity", "Emissivity", .05), lambda: pro("air_htc", "Heat loss to air", 5)])
+            some([("root_weight", lambda: pro("root_weight", "Heat on the root", .1)), ("flank_weight", lambda: pro("flank_weight", "Heat on the flanks", .1)), ("coverage", lambda: pro("coverage", "Heated share of the flank profile", .05)), ("end_reduction_length", lambda: pro("end_reduction_length", "Power reduced over the last", 1)), ("end_power_factor", lambda: pro("end_power_factor", "Power left at the end", .05)), ("initial_temperature", lambda: pro("initial_temperature", "Gear temperature at the start", 5))])
     with tabs[2]:
         st.caption("The quench medium and its flow enter through the heat transfer coefficient.")
-        grid([lambda: pro("quench_htc", "Heat transfer of the spray", 500, "Placeholder value; depends on medium, flow and nozzle"), lambda: pro("quench_temperature", "Quench temperature", 1), lambda: pro("quench_distance", "Coil to spray", 1), lambda: pro("quench_length", "Length of the spray", 1), lambda: pro("end_quench_delay", "Delay before the final quench", .5), lambda: pro("end_quench_time", "Final quench time", 5)])
-        c["setup"]["tempering"] = st.toggle("Temper the ring in a furnace afterwards", c["setup"]["tempering"], key=f"tmp.{S.v}"); off = not c["setup"]["tempering"]
-        grid([lambda: num("setup", "tempering_temperature", "Tempering temperature", "°C", 20, 650, 10, disabled=off), lambda: num("setup", "tempering_time", "Tempering time", "h", 0, 100, .5, disabled=off)])
+        grid([lambda: pro("quench_htc", "Heat transfer of the spray", 500), lambda: pro("quench_temperature", "Quench temperature", 1), lambda: pro("quench_distance", "Coil to spray", 1), lambda: pro("quench_length", "Length of the spray", 1), lambda: pro("end_quench_delay", "Delay before the final quench", .5)])
     with tabs[3]:
-        o = st.segmented_control("Order of the tooth gaps", ["sequential", "skip"], default=c["setup"]["order"], format_func=dict(sequential="One after the other", skip="Every second gap first").get, key=f"ord.{S.v}"); c["setup"]["order"] = o or c["setup"]["order"]
-        k0 = c["setup"]["fixture_stiffness"]; cl = st.toggle("Clamp the ring axially on its upper side", k0 > 0, key=f"cl.{S.v}")
-        if cl:
-            e = st.slider("Clamp stiffness, whole ring (10^x N/m)", 6.0, 13.0, float(np.log10(k0)) if k0 > 0 else 10.0, .25, key=f"ke.{S.v}"); c["setup"]["fixture_stiffness"] = float(10 ** e)
-        else: c["setup"]["fixture_stiffness"] = 0.0
-        num("setup", "prior_hoop_stress", "Hoop stress in the ring before hardening, gear side", "MPa", -400, 400, 10, "From turning or rolling; falls to the opposite value at the raceway")
-        st.info("The clamp acts evenly on the drawing's upper side. Single clamps at fixed points, the balls and the second ring are not in the model yet.")
-    with tabs[4]:
         M = c["material"]; n0 = st.selectbox("Steel and starting condition", names(), names().index(M["name"]), key=f"mat.{S.v}")
         if n0 != M["name"]: M.update(name=n0, overrides={})
         ov = M.setdefault("overrides", {}); db = Material(M["name"]).data; mat = Material(M["name"], ov)
         st.caption("Change any value to make a custom steel. Changed values are marked as user input in the report.")
         N = dict(Ac1="Ac1 (°C)", Ac3="Ac3 (°C)", Ms="Ms (°C)", base_hardness="Hardness before (HV)"); cols = st.columns(4)
+        st.caption("Ac1 and Ac3: austenite starts to form, and is complete, on slow heating. Ms: martensite starts to form on cooling. Hardness before: hardness of the steel that is not hardened.")
         for col, (k, t) in zip(cols, N.items()):
             base = float(getattr(Material(M["name"]), {"base_hardness": "HV0"}.get(k, k))); now = float(getattr(mat, {"base_hardness": "HV0"}.get(k, k))); v = col.number_input(t, 100.0 if k != "base_hardness" else 120.0, 1000.0, now, 5.0, key=f"m.{k}.{M['name']}.{S.v}", format="%.0f")
             if abs(v - base) > .5: ov[k] = v
@@ -121,42 +140,49 @@ with left:
             if not same(new, d["value"]): ov[k] = new
             else: ov.pop(k, None)
             if k in ov and st.button("Back to the library value"): ov.pop(k); S.v += 1; st.rerun()
-        tb = pd.DataFrame(mat.table()); cnt = tb["status"].value_counts(); st.caption(", ".join(f"{cnt.get(q, 0)} {q}" for q in ("published", "estimated", "unverified", "user input") if cnt.get(q, 0)) + ". See Model and sources for every value.")
+        tb = pd.DataFrame(mat.table()); cnt = tb["status"].value_counts(); st.caption(", ".join(f"{cnt.get(q, 0)} {q}" for q in ("published", "estimated", "unverified", "user input") if cnt.get(q, 0)) + ". See Evidence for every source.")
+    with tabs[4]:
+        st.caption("These settings change only how the gear moves while it hardens. They leave hardness and hardened depth as they are.")
+        o = st.segmented_control("Order of the tooth gaps", ["sequential", "skip"], default=c["setup"]["order"], format_func=dict(sequential="One after the other", skip="Every second gap first").get, key=f"ord.{S.v}"); st.caption("One after the other goes round the gear gap by gap. Every second gap first goes round twice, so the gap being heated has cold neighbours."); c["setup"]["order"] = o or c["setup"]["order"]
+        k0 = c["setup"]["fixture_stiffness"]; cl = st.toggle("Clamped along the axis at the scan start", k0 > 0, key=f"cl.{S.v}", help="The clamp acts evenly around the part. Single clamps at fixed points are not in the model.")
+        if cl:
+            e = st.slider("Clamp stiffness, whole part (10^x N/m)", 6.0, 13.0, float(np.log10(k0)) if k0 > 0 else 10.0, .25, key=f"ke.{S.v}"); st.caption("How hard the clamp resists movement. One step more is ten times stiffer."); c["setup"]["fixture_stiffness"] = float(10 ** e)
+        else: c["setup"]["fixture_stiffness"] = 0.0
+        num("setup", "prior_hoop_stress", "Hoop stress at the teeth before hardening", "MPa", -400, 400, 10)
     with tabs[5]:
-        Q = {6.0: "Draft (mesh 6)", 5.0: "Quick (mesh 5)", 4.0: "Everyday (mesh 4)", 3.0: "Fine (mesh 3)"}; T = {6.0: "about 3 min", 5.0: "about 4 min", 4.0: "about 9 min", 3.0: "about 22 min"}; h0 = c["ring_mesh"]["h"]
-        h = st.radio("Mesh of the full ring calculation", list(Q), list(Q).index(h0) if h0 in Q else 2, format_func=lambda q: f"{Q[q]}, {T[q]}", key=f"h.{S.v}"); c["ring_mesh"].update(h=h, h_ring=3.5)
-        st.caption("Times are for the example ring on a 12th-generation i5, without the extra runs for the range. Results differ between meshes, more on coarse ones; the range shown with every result covers this. Compare designs on the same mesh.")
-        c["spread"] = st.checkbox("Calculate the range for this very design (8 more coarse runs)", c.get("spread", True), key=f"spread.{S.v}", help="Off: the range is taken over in per cent from the reference ring.")
-        c["hardness_limit_HV"] = st.number_input("Hardness limit for hardened depth (HV)", 300, 800, int(c.get("hardness_limit_HV", 550)), 10, key=f"lim.{S.v}")
+        h0 = c["ring_mesh"]["h"]; H = [q["h"] for q in MESH]
+        base = next((i for i, q in enumerate(MESH) if q.get("default")), 0)
+        def option(v): q = MESH[H.index(v)]; t = q.get("time_min"); return f"{q['name']}: mesh {v:g}" + (f", about {t:.1f} min" if t else "")
+        h = st.radio("Mesh size", H, H.index(h0) if h0 in H else base, format_func=option, captions=[q["means"] for q in MESH], key=f"h.{S.v}"); c["ring_mesh"].update(h=h, h_ring=3.0)
+        if any(q.get("time_min") for q in MESH): st.caption("Times measured on a computer with 4 cores and 15 GB RAM, for the example gear, without the extra runs for the range." + ranges.NOTE.replace("; the value used here was measured with version " + ranges.REF["solver"], ""))
+        st.caption("The gear is divided into small blocks (hexahedra), and the calculation is made on them. The number is the edge length of a block along the tooth surface in mm; below the surface the blocks start at about a quarter of it. A smaller number means more and smaller blocks, a result closer to the exact solution of the model, and a longer run. Small teeth get smaller blocks by themselves. Compare designs on the same mesh.")
+        c["spread"] = st.checkbox("Calculate the range of the distortion for this very design (8 more coarse runs)", c.get("spread", True), key=f"spread.{S.v}", help="Off: the range is taken over in per cent from the reference gear."); rm = next((q["range_min"] for q in MESH if q.get("range_min")), None); st.caption("Varies the uncertain inputs and shows how far each distortion value could move. Off is faster, but less exact for your gear." + (f" Takes about {max(1, round(rm))} min more." if rm else ""))
+        c["hardness_limit_HV"] = st.number_input("Hardness limit for hardened depth (HV)", 300, 800, int(c.get("hardness_limit_HV", 550)), 10, key=f"lim.{S.v}", help="ISO 18203: for surface hardening usually 0.80 times the minimum surface hardness on the drawing; 550 HV is its limit for case hardening."); st.caption("Steel at or above this hardness counts as hardened. A lower limit gives a larger depth.")
         with st.expander("Time steps"): grid([lambda: num("ring_mesh", "dt", "Heat step", "s", .02, .5, .02), lambda: num("setup", "mech_dt", "Stress step", "s", .05, 2, .05)])
         cal = store.read(store.ROOT / "calibration.json")
         if cal:
-            use = st.toggle(f"Use the calibration of {cal['created']} ({len(cal['rings'])} rings{', made-up data' if cal['data_kind'] != 'real' else ''})", bool(c.get("calibration")), key=f"cal.{S.v}"); c["calibration"] = cal if use else None
+            use = st.toggle(f"Use the calibration of {cal['created']} ({len(cal['rings'])} parts{', made-up data' if cal['data_kind'] != 'real' else ''})", bool(c.get("calibration")), key=f"cal.{S.v}"); c["calibration"] = cal if use else None
         else: c["calibration"] = None
 
 try:
-    ring = Ring(**c["ring"]); r = c["ring"]; order = [("Di", "Li"), ("Li", "C"), ("C", "DL"), ("DL", "A"), ("A", "Le"), ("Le", "De")]
-    if ring.gear_location == "A" and ring.r_root <= ring.DL / 2 + 5 or ring.gear_location == "C" and ring.r_root >= ring.DL / 2 - 5 or ring.gear_location == "De" and ring.r_root <= ring.A / 2 + 2: raise ValueError("The tooth root cuts into the ring body. Change module, teeth or diameters.")
-    bad = [f"{a} must be smaller than {b}" for a, b in order if not r[a] < r[b]]
-    if bad: raise ValueError("; ".join(bad) + ".")
-    if ring.height <= ring.flange: raise ValueError("The flange is as thick as the ring is high.")
+    c["ring"] = gear.to_ring(g); ring = Ring(**c["ring"]); c["setup"].update(bolt_holes=0, tempering=False)
     pr = Process(**c["process"]); Setup(**c["setup"]); mat = Material(c["material"]["name"], c["material"].get("overrides") or {}); z0, z1 = ring.gear_zone
-    if z1 - z0 < pr.coil_length and any(ring.blocked): raise ValueError(f"The coil ({pr.coil_length:g} mm) is longer than the toothed length ({z1 - z0:g} mm) next to the flange.")
+    if z1 - z0 < pr.coil_length and any(ring.blocked): raise ValueError(f"The coil ({pr.coil_length:g} mm) is longer than the toothed length ({z1 - z0:g} mm) next to the shoulder.")
 except (ValueError, TypeError, KeyError, RuntimeError) as e: problem = str(e)
 
 with right:
     if problem: st.error(f"This design can't be calculated yet. {problem}")
     else:
-        try: ui.view3d(ui.preview(json.dumps(c["ring"], sort_keys=True)), "preview", 560, c["title"], "Geometry only, nothing calculated yet", holes=(c["setup"]["bolt_holes"], c["setup"]["bolt_hole_d"]))
-        except Exception as e: problem = str(e); st.error(f"This ring can't be meshed. {e}")
+        try: ui.view3d(ui.preview(json.dumps(c["ring"], sort_keys=True)), "preview", 560, c["title"], "Geometry only, nothing calculated yet")
+        except Exception as e: problem = str(e); st.error(f"This gear can't be meshed. {e}")
     if not problem:
-        d = float(mat.skin_depth(900.0, 1e5, pr.frequency * 1e3)) * 1e3; th = abs(ring.DL / 2 - ring.r_root); k = st.columns(4); k[0].metric("Toothed length", f"{z1 - z0:.0f} mm"); k[1].metric("Wall behind the tooth root", f"{th:.0f} mm"); k[2].metric("Skin depth at 900 °C", f"{d:.1f} mm"); t = pr.heat_up_time + pr.start_dwell + pr.end_dwell + max(0, (z1 - z0 - pr.coil_length)) / pr.scan_speed + pr.end_quench_delay + pr.end_quench_time; k[3].metric("Time for all gaps, about", f"{t * ring.teeth / 60:.0f} min")
+        d = float(mat.skin_depth(900.0, 1e5, pr.frequency * 1e3)) * 1e3; th = abs(ring.DL / 2 - ring.r_root); k = st.columns(4); k[0].metric("Tooth tip diameter", f"{2 * ring.r_tip:.0f} mm"); k[1].metric("Tooth height", f"{abs(ring.r_tip - ring.r_root):.1f} mm"); k[2].metric("Skin depth at 900 °C", f"{d:.1f} mm"); t = pr.heat_up_time + pr.start_dwell + pr.end_dwell + max(0, (z1 - z0 - pr.coil_length)) / pr.scan_speed + pr.end_quench_delay + pr.end_quench_time; k[3].metric("Time for all gaps, about", f"{t * ring.teeth / 60:.0f} min")
         if th < 2 * ring.module and th < 20: st.warning("The wall behind the teeth is thin. The model may show it heating through.")
         if pr.control == "temperature" and pr.target_temperature < mat.Ac3 + 50: st.warning(f"The surface temperature is close to Ac3 ({mat.Ac3:.0f} °C). The steel may not harden fully.")
     b = st.columns([1, 1.2]); go = None
-    if b[0].button("Heat check only (about a minute)", width="stretch", disabled=bool(problem), icon=":material/local_fire_department:", help="Temperature, phases, hardness and hardened depth of one tooth gap"): go = "heat"
-    if b[1].button("Calculate the full ring", type="primary", width="stretch", disabled=bool(problem), icon=":material/play_arrow:", help="Heat, stress, and the change in size and shape of the whole ring"): go = "ring"
+    if b[0].button("Hardening only", width="stretch", disabled=bool(problem), icon=":material/local_fire_department:", help="Temperature, phases, hardness and hardened depth of the teeth"): go = "gear"
+    if b[1].button("Hardening and distortion", type="primary", width="stretch", disabled=bool(problem), icon=":material/play_arrow:", help="The same, and how the hardened teeth change the gear's size and shape"): go = "ring"
     if go:
-        q = copy.deepcopy(c); q["kind"] = go; q.pop("example", None)
-        if go == "heat": q["ring_mesh"] = dict(h=min(q["ring_mesh"]["h"], 2.0), dt=q["ring_mesh"]["dt"], h_ring=3.5)
+        q = copy.deepcopy({k: v for k, v in c.items() if k != "gear"}); q["kind"] = go; q.pop("example", None)
+        if go == "gear": q["ring_mesh"] = dict(h=min(q["ring_mesh"]["h"], 2.0), dt=q["ring_mesh"]["dt"], h_ring=3.0)
         S.run = store.start(q); st.switch_page(store.APP / "pages_" / "result.py")

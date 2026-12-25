@@ -131,33 +131,23 @@ def gap_profile(ring, n=1500):
     return x, y, sarc, mid, rho
 
 
-def _cluster(n, ratio):
-    """0..1 in n cells, sizes growing by `ratio` from the start."""
-    h = ratio ** np.arange(n)
-    return np.concatenate([[0], np.cumsum(h)]) / h.sum()
-
-
-def _graded(L, h0, hmax, ratio):
-    """Points 0..L with first cell about h0, growing to at most hmax."""
-    h = [h0]
+def _sizes(L, first, last, growth):
+    """Points 0..L: cells start at about `first` and grow by `growth` to at most `last`."""
+    h = [first]
     while sum(h) < L:
-        h.append(min(h[-1] * ratio, hmax))
+        h.append(min(h[-1] * growth, last))
+    if len(h) > 1 and sum(h) - L > 0.5 * h[-1]:
+        h.pop()
     h = np.array(h) * L / sum(h)
     return np.concatenate([[0], np.cumsum(h)])
 
 
-def _layered(L, h, h0, hmax, ratio, hc=0.5, dc=5.0, hm=1.0, dm=12.0):
-    """Distances from the heated surface: fine cells (at most hc*h) down to dc mm, where the edge of
-    the hardened layer is expected; cells of at most hm*h down to dm mm, where the hot steel is
-    squeezed without hardening; then growing cells."""
-    x, c = [0.0], h0
-    while x[-1] < L:
-        x.append(x[-1] + c)
-        c = min(c * ratio, hc * h if x[-1] < dc else hm * h if x[-1] < dm else hmax)
-    x = np.array(x); n = len(x) - 1
-    if n > 1 and (L - x[-2]) < 0.5 * (x[-1] - x[-2]):    # merge a thin last cell
-        x = x[:-1]
-    return x * (L / x[-1])
+def _geometric(L, n, first):
+    """Points 0..L in n cells, the first one `first` long, all others growing by one ratio."""
+    first = min(first, 1.6 * L / n)                         # never shrink steeply where the tooth is thin
+    f = lambda q: first * (n if abs(q - 1) < 1e-9 else (q**n - 1) / (q - 1)) - L
+    q = brentq(f, 0.3, 5.0)
+    x = np.concatenate([[0], np.cumsum(first * q ** np.arange(n))]); return x * (L / x[-1])
 
 
 def _coons(b, t, l, r):
@@ -190,43 +180,66 @@ class GapMesh:
     solid2d_gear: np.ndarray
     facets: dict           # name -> (4, nf) node ids
     info: dict
+    lines: dict            # 2D node numbers along named lines: surfaceA and surfaceB (root centre to tip
+                           # corner), tip, left and right (cut planes), back
 
     def to_skfem(self):
         from skfem import MeshHex
         return MeshHex(self.p, self.t)
 
 
-def build_mesh(ring, h=1.0, h0=0.3, dz=1.5, depth=None, along=None):
-    """h scales the whole mesh (h=1 default, 0.7 finer); h0 is the first cell
-    below the heated surface in mm; dz is the axial cell size in mm. depth: finer scale (like h)
-    for the cells below the heated surface only; along: the same for the cells along the tooth profile."""
-    hd, ha = min(h, depth or h), min(h, along or h); h0, dz = h0 * hd, dz * h
-    s = 1 if ring.internal else -1
+CORNERS = ((0, (1, 2, 3)), (1, (0, 4, 5)), (2, (0, 4, 6)), (3, (0, 5, 6)), (4, (1, 2, 7)), (5, (1, 3, 7)), (6, (2, 3, 7)), (7, (4, 5, 6)))
+EDGES = ((0, 1), (0, 2), (0, 3), (1, 4), (1, 5), (2, 4), (2, 6), (3, 5), (3, 6), (4, 7), (5, 7), (6, 7))
+
+
+def cell_quality(p, t):
+    """Per cell: aspect ratio (longest over shortest edge), scaled Jacobian (1 = right angles,
+    <= 0 = folded) and the corner angle furthest from 90 degrees."""
+    X = p[:, t].transpose(2, 1, 0); L = np.stack([np.linalg.norm(X[:, a] - X[:, b], axis=1) for a, b in EDGES], 1)
+    J, A = [], []
+    for a, n in CORNERS:
+        e = [X[:, m] - X[:, a] for m in n]; e = [v / np.linalg.norm(v, axis=1)[:, None] for v in e]
+        J.append(np.einsum("ij,ij->i", np.cross(e[0], e[1]), e[2]))
+        A += [np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", e[i], e[j]), -1, 1))) for i, j in ((0, 1), (0, 2), (1, 2))]
+    J, A = np.stack(J, 1), np.stack(A, 1); J = J * np.sign(np.median(J, 0))
+    return L.max(1) / L.min(1), J.min(1), A[np.arange(len(A)), np.abs(A - 90).argmax(1)]
+
+
+def quality_summary(p, t):
+    """Numbers to show with every mesh."""
+    ar, sj, ang = cell_quality(p, t); w = ang[np.abs(ang - 90).argmax()]
+    return dict(cells=int(t.shape[1]), hexahedra_share=1.0, edge_ratio_median=float(np.median(ar)), edge_ratio_95=float(np.percentile(ar, 95)), edge_ratio_worst=float(ar.max()),
+                edge_ratio_over_5=float((ar > 5).mean()), scaled_jacobian_worst=float(sj.min()), corner_angle_worst=float(w), corner_angle_over_150=float((np.abs(ang - 90) > 60).mean()))
+
+
+def build_mesh(ring, h=2.0, dz=1.0, first=0.27):
+    """Hexahedra only. h: edge length in mm along the tooth surface and (times dz) along the scan;
+    the first cell below the heated surface is `first` * h deep. Refining h refines every direction.
+    Small teeth get smaller cells: at most 0.3 module."""
+    s = 1 if ring.internal else -1; m = ring.module; h = min(h, 0.3 * m); dz = dz * h; h1 = first * h
     x, y, arc, mid, rho = gap_profile(ring)
-    m = ring.module
     def on_profile(q):
         return np.c_[np.interp(q, arc, x), np.interp(q, arc, y)]
-    nA = max(4, int(np.ceil(arc[mid] / (0.09 * m * ha))))
+    nA = max(3, int(round(arc[mid] / h)))
     rootA = on_profile(np.linspace(0, arc[mid], nA + 1))          # centre -> corner
-    nJ = max(10, int(np.ceil((arc[-1] - arc[mid]) / (0.09 * m * ha))))
-    flankA = on_profile(np.linspace(arc[mid], arc[-1], nJ + 1))   # corner -> tip
+    row = _sizes(arc[-1] - arc[mid], 0.6 * h, h, 1.25)
+    nJ = len(row) - 1; flankA = on_profile(arc[mid] + row)        # corner -> tip
     pitch = 2 * np.pi / ring.teeth
     c, sn = np.cos(pitch), np.sin(pitch)
     def mirror(P):   # reflect about the tooth centre line, theta -> pitch - theta
         X, Y = P[..., 0], P[..., 1]
         return np.stack([-c * X + sn * Y, sn * X + c * Y], -1)
     flankB = mirror(flankA)
-    # tooth columns, clustered at both flanks
-    wid = np.hypot(*(flankB[0] - flankA[0]))
-    half = _layered(wid / 2, hd, h0, 0.16 * m * h, 1.0 + 0.22 * h)
-    w = np.concatenate([half, wid - half[::-1][1:]]) / wid
-    nT = len(w) - 1
+    # tooth columns: the same number in every row, the first cell equally deep in every row
+    wid = np.linalg.norm(flankB - flankA, axis=1); nH = max(3, int(round(0.5 * wid.min() / h1))); nT = 2 * nH
+    w = np.stack([_geometric(0.5 * q, nH, h1) for q in wid])
+    w = np.concatenate([w, wid[:, None] - w[:, ::-1][:, 1:]], 1) / wid[:, None]
     # tooth block rows: 0 = corner level, nJ = tip
-    tooth = flankA[:, None] * (1 - w[None, :, None]) + flankB[:, None] * w[None, :, None]
+    tooth = flankA[:, None] * (1 - w[..., None]) + flankB[:, None] * w[..., None]
     # bend the tip row onto the tip circle, fading towards the root
     rr = np.linalg.norm(tooth, axis=2)
     r_row = np.linalg.norm(flankA, axis=1)[:, None]
-    f = (np.linspace(0, 1, nJ + 1) ** 2)[:, None]
+    f = ((row / row[-1]) ** 2)[:, None]
     tooth *= ((1 - f) + f * r_row / rr)[..., None]
     top = np.concatenate([rootA[:-1], tooth[0], mirror(rootA)[::-1][1:]])
     # body block
@@ -235,40 +248,39 @@ def build_mesh(ring, h=1.0, h0=0.3, dz=1.5, depth=None, along=None):
     else:
         r_back = ring.DL / 2 + 1.0
         r_break = ring.A / 2 if ring.gear_location == "De" else None
-    th = np.arctan2(top[:, 0], top[:, 1])
-    ncol = len(top)
-    arcw = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(top, axis=0).T))])
-    th_back = 0.5 * th + 0.5 * pitch * arcw / arcw[-1]
+    ncol = len(top); th = np.arctan2(top[:, 0], top[:, 1])
+    even = np.linspace(0, pitch, ncol)
     circ = lambda r, t_: np.c_[r * np.sin(t_), r * np.cos(t_)]
-    rows = []
-    def add_block(a, b, dist):
-        L = np.linalg.norm(b - a, axis=1).mean()
-        v = (dist(L) / L)[:, None, None]
-        return a[None] * (1 - v) + b[None] * v
+    # under the teeth the rows start further apart than under the heated root
+    arcw = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(top, axis=0).T))]); q = np.minimum(arcw, arcw[-1] - arcw)
+    under = np.clip((q - q[nA]) / max(q.max() - q[nA], 1e-9), 0, 1); under = np.sin(0.5 * np.pi * under) ** 2
+    def fan(a, r1, a0, a1, d, relax):
+        """Rows from the line a to the circle r1: angles run from a0 to a1, d: row positions 0..1 per column."""
+        r0 = np.linalg.norm(a, axis=1); r = r0[None] + (r1 - r0)[None] * d
+        k = np.clip(np.abs(r - r0[None]) / relax, 0, 1); k = k * k * (3 - 2 * k)
+        ang = a0[None] * (1 - k) + a1[None] * k; return np.stack([r * np.sin(ang), r * np.cos(ang)], -1)
+    def positions(L, h_a, cap):
+        x = _sizes(L, h_a, cap, 1.2)[:, None]; z = min(L, 1.6 * m); u = np.minimum(x / z, 1)
+        return (x + 1.6 * under * x * (1 - u) ** 2) / L
     if r_break is None:
-        body = add_block(top, circ(r_back, th_back), lambda L: _layered(L, hd, h0, 0.3*m*h, 1+0.2*h))
-        k_break = None
+        L = abs(r_back - ring.r_root); body = fan(top, r_back, th, even, positions(L, h1, 2.4 * h), min(L, 1.2 * m)); k_break = None
     else:
-        b1 = add_block(top, circ(r_break, th_back), lambda L: _layered(L, hd, h0, 0.3*m*h, 1+0.2*h))
-        b2 = add_block(circ(r_break, th_back), circ(r_back, th_back),
-                       lambda L: _graded(L, 0.2*m*h, 0.5*m*h, 1+0.2*h))
+        L = abs(r_break - ring.r_root); b1 = fan(top, r_break, th, even, positions(L, h1, 1.6 * h), L)
+        v = _sizes(abs(r_back - r_break), 1.2 * h, 1.8 * h, 1.2); v = v / v[-1]
+        b2 = fan(circ(r_break, even), r_back, even, even, np.repeat(v[:, None], ncol, 1), 1.0)
         body = np.concatenate([b1, b2[1:]]); k_break = len(b1) - 1
     # flange extension beyond the tooth tips, and gap infill at flange level
     ext_r = {"C": ring.Di / 2, "A": ring.De / 2, "De": None}[ring.gear_location]
     r_t = ring.r_tip
     tip_gapA = circ(r_t, np.linspace(0, 1, nA + 1) * np.arctan2(*flankA[-1]))
-    left = circ(1, np.zeros(nJ + 1)) * np.interp(
-        np.linspace(0, 1, nJ + 1), [0, 1], [ring.r_root, r_t])[:, None]
+    left = circ(1, np.zeros(nJ + 1)) * (ring.r_root + (r_t - ring.r_root) * row / row[-1])[:, None]
     gapA = _coons(rootA, tip_gapA, left, flankA)
     upper = np.concatenate([gapA[:, :-1], tooth, mirror(gapA)[:, ::-1][:, 1:]], axis=1)
     grid = [body[::-1], upper[1:]]           # back -> root -> tip
     nb = len(body) - 1
     if ext_r is not None:
-        tiprow = upper[-1]
-        a = circ(ext_r, np.arctan2(tiprow[:, 0], tiprow[:, 1]))
-        L = abs(ext_r - r_t)
-        v = (_graded(L, 0.1*m*h, 0.45*m*h, 1+0.2*h) / L)[1:, None, None]
-        grid.append(tiprow[None] * (1 - v) + a[None] * v)
+        tiprow = upper[-1]; tt = np.arctan2(tiprow[:, 0], tiprow[:, 1]); L = abs(ext_r - r_t); v = _sizes(L, 0.6 * h, 2.4 * h, 1.2) / L
+        grid.append(fan(tiprow, ext_r, tt, even, np.repeat(v[:, None], ncol, 1), min(L, 1.2 * m))[1:])
     P = np.concatenate(grid)                 # rows x cols x 2
     nr, nc = P.shape[:2]
     j_root, j_tip = nb, nb + nJ
@@ -290,7 +302,7 @@ def build_mesh(ring, h=1.0, h0=0.3, dz=1.5, depth=None, along=None):
         z = np.concatenate([zseg(z0, z1), zseg(z1, ring.height)[1:]])
     elif ring.gear_location == "De":
         fine = zseg(z0, z1); L = ring.height - z1
-        z = np.concatenate([fine, z1 + _graded(L, dz, 6 * h, 1 + 0.25*h)[1:]])
+        z = np.concatenate([fine, z1 + _sizes(L, dz, 2 * dz, 1.2)[1:]])
     else:
         z = np.concatenate([zseg(0, z0), zseg(z0, z1)[1:]])
     zc = 0.5 * (z[1:] + z[:-1])
@@ -353,8 +365,12 @@ def build_mesh(ring, h=1.0, h0=0.3, dz=1.5, depth=None, along=None):
     on = np.zeros(n2, bool)
     on[nid[j_root, :nA + 1]] = True; on[nid[j_root:j_tip + 1, nA]] = True
     d[on] = 0.0
+    present = np.zeros(n2, bool); present[node2d] = True; keep = lambda i: np.asarray(i)[present[i]]
+    lines = dict(surfaceA=np.r_[nid[j_root, :nA], nid[j_root:j_tip + 1, nA]], tip=nid[j_tip, nA:nA + nT + 1],
+                 surfaceB=np.r_[nid[j_root, nc - 1:nA + nT:-1], nid[j_root:j_tip + 1, nA + nT]],
+                 left=keep(nid[:, 0]), right=keep(nid[:, -1]), back=nid[0])
     info = dict(nr=nr, nc=nc, j_root=j_root, j_tip=j_tip, nA=nA, nT=nT, n2=n2,
                 fillet_mm=rho, profile_length_mm=arc[-1], nodes=len(used), cells=t.shape[1],
-                gear_layers=(int(glay[0]), int(glay[-1] + 1)))
+                gear_layers=(int(glay[0]), int(glay[-1] + 1)), size_mm=h, first_cell_mm=h1, dz_mm=dz, quality=quality_summary(p, t))
     return GapMesh(ring, p, t, node2d, layer, z * 1e-3, p2 * 1e-3, d * 1e-3,
-                   fine[i] / arc[-1], prof[i] * 1e-3, solid, fac, info)
+                   fine[i] / arc[-1], prof[i] * 1e-3, solid, fac, info, lines)

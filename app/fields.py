@@ -73,18 +73,35 @@ def heat_fields(r, HV=None):
     return dict(HV=r.HV if HV is None else HV, Tmax=r.Tmax, M=100*ph["M"], B=100*ph["B"], FP=100*(ph["F"] + ph["P"]), A=100*ph["A"], grain=r.grain)
 
 
+def band_mm(ring): return max(1.6 * ring.module, 12.0)
+
+
+def cut_planes(gm):
+    """1 for nodes on the cut plane in the heated gap, 2 in the next gap, else 0 (one value per 2D node)."""
+    side = np.zeros(gm.p2d.shape[0], np.uint16)
+    if hasattr(gm, "lines"): side[np.asarray(gm.lines["left"])] = 1; side[np.asarray(gm.lines["right"])] = 2
+    else: nc = gm.info["nc"]; c = np.arange(len(side)) % nc; side[c == 0] = 1; side[c == nc - 1] = 2
+    return side
+
+
 def mesh_arrays(gm, mirror):
-    nc = gm.info["nc"]
-    return dict(p=(gm.p.T * 1e3).astype(np.float32), hex=gm.t.T.astype(np.uint32), layer=gm.layer.astype(np.uint16),
-                col=(gm.node2d % nc).astype(np.uint16), row=(gm.node2d // nc).astype(np.uint16), mirror=np.asarray(mirror).astype(np.uint32))
+    """Nodes and cells. cgear marks the gear: the teeth and a band of steel below the tooth root, over the
+    toothed length. All other cells are ring body, which is never treated and stays out of the picture."""
+    ring = gm.ring; p = gm.p.T * 1e3; hx = gm.t.T; c = p[hx].mean(1); r = np.hypot(c[:, 0], c[:, 1]); s = 1 if ring.internal else -1; z0, z1 = ring.gear_zone
+    behind = s * (r - ring.r_root); near = behind < band_mm(ring); nc = gm.info.get("nc")
+    if nc:                                                # end the band on a line of the mesh, so that its back is smooth
+        jr = gm.info["j_root"]; dn = s * (np.hypot(*gm.p2d.T) * 1e3 - ring.r_root).reshape(-1, nc).mean(1); k = int(np.argmin(np.abs(dn[:jr] - band_mm(ring)))); near = (gm.node2d[hx] // nc).min(1) >= k
+    th = np.arctan2(c[:, 0], c[:, 1]) * ring.teeth / (2 * np.pi)
+    return dict(p=p.astype(np.float32), hex=hx.astype(np.uint32), layer=gm.layer.astype(np.uint16), side=cut_planes(gm)[gm.node2d], mirror=np.asarray(mirror).astype(np.uint32),
+                clayer=gm.layer[hx].min(1).astype(np.uint16), cturn=np.clip(th, 0, 1).astype(np.float32), cgear=(near & (c[:, 2] > z0) & (c[:, 2] < z1)).astype(np.uint16))
 
 
 def mesh_header(gm, ring):
     from ringsim.geometry import gap_profile
-    x, y, s, _, _ = gap_profile(ring); i = np.linspace(0, len(x) - 1, 60).astype(int); z0, z1 = ring.gear_zone
-    return dict(ring=ring.as_dict(), internal=ring.internal, height=ring.height, gear_zone=[z0, z1], r_tip=ring.r_tip, r_root=ring.r_root, r_pitch=ring.r_pitch,
-                info={k: gm.info[k] for k in ("nr", "nc", "j_root", "j_tip", "nA", "nT", "gear_layers", "nodes", "cells")},
-                z=(gm.z * 1e3).round(4).tolist(), profile=np.c_[x[i], y[i]].round(3).tolist())
+    x, y, s, _, _ = gap_profile(ring); i = np.linspace(0, len(x) - 1, 60).astype(int); z0, z1 = ring.gear_zone; z = gm.z * 1e3; g = np.where((z[:-1] > z0 - 1e-6) & (z[1:] < z1 + 1e-6))[0]
+    return dict(ring=ring.as_dict(), internal=ring.internal, height=ring.height, gear_zone=[z0, z1], r_tip=ring.r_tip, r_root=ring.r_root, r_pitch=ring.r_pitch, band=band_mm(ring),
+                info=dict(gear_layers=[int(g[0]), int(g[-1]) + 1], nodes=int(gm.p.shape[1]), cells=int(gm.t.shape[1]), quality=gm.info.get("quality")),
+                z=z.round(4).tolist(), profile=np.c_[x[i], y[i]].round(3).tolist())
 
 
 def basis(U, Um, tol=2e-3, rmax=40):
@@ -128,6 +145,16 @@ def from_distortion(o, recs):
         du = tm["du"][0].copy() * 1e3; du[:, 2] -= du[i, 2] @ w; arr["temper"] = du.astype(np.float32)
     h = mesh_header(gm, ring); h.update(kind="ring", timing=o["heat2"].timing, process=o["process"].as_dict(), basis_error=err, buildup=bu, fields=list(f))
     return pack(h, arr)
+
+
+def from_gear(r1, r2, recs, order):
+    """Viewer file of a hardening-only run: two gaps heated one after the other, no stress, no distortion."""
+    from ringsim.distortion import ranks
+    from ringsim.ring import mirror_nodes
+    gm = r1.mesh; f = heat_fields(r2); t1, T1 = _frames(recs[0].out); t2, T2 = _frames(recs[1].out); arr = mesh_arrays(gm, mirror_nodes(gm))
+    arr.update({"f_" + k: v.astype(np.float16) for k, v in f.items()})
+    arr.update(T1=T1.astype(np.float16), T2=T2.astype(np.float16), t1=t1.astype(np.float32), t2=t2.astype(np.float32), hv1=r1.HV.astype(np.float16), ranks=ranks(order, r1.ring.teeth).astype(np.uint16))
+    h = mesh_header(gm, r1.ring); h.update(kind="gear", timing=r2.timing, process=r2.process.as_dict(), fields=list(f)); return pack(h, arr)
 
 
 def from_heat(r, rec):

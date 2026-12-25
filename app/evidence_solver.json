@@ -1,0 +1,765 @@
+[
+ {
+  "group": "Heating",
+  "what": "Heat conduction with temperature-dependent properties and transformation heat",
+  "formula": "rho cp dT/dt = div(k grad T) + Q + heat of transformation",
+  "used_for": "Temperature at every point and time",
+  "code": "solver.py: simulate; fem.py: HeatFEM",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Montalvo-Urquizo, Liu, Schmidt (2013), Simulation of quenching involved in induction hardening including mechanical effects, ZeTeM Report 13-02, University of Bremen",
+    "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+    "checked": "full text"
+   },
+   {
+    "cite": "Montalvo-Urquizo, Liu, Schmidt (2013), the same work in Computational Materials Science",
+    "url": "https://doi.org/10.1016/j.commatsci.2013.06.058",
+    "checked": "record only"
+   }
+  ],
+  "note": "Same heat equation as the source, without its small term for heat from plastic work. Conductivity, heat capacity and latent heats are from the same report."
+ },
+ {
+  "group": "Heating",
+  "what": "Moving volume heat source in place of an electromagnetic field calculation",
+  "formula": "Q(x, y, z, t) = P w(profile) a(z - z_coil) d(depth), scaled so that its volume integral is P",
+  "used_for": "Where the coil's power goes",
+  "code": "solver.py: InductionSource",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Stephan, Reich, Keßler (2026), Simulation of Induction Surface Hardening of Large Bearing Rings Using Volume Heat Sources, Part 1, HTM Journal of Heat Treatment and Materials 81(1), 3-21",
+    "url": "https://doi.org/10.1515/htm-2026-0003",
+    "checked": "full text"
+   }
+  ],
+  "note": "The source replaces the field calculation in the same way for scanned bearing rings and found good agreement with thermocouples after fitting. It fitted its source to measurements; ours is not fitted yet."
+ },
+ {
+  "group": "Heating",
+  "what": "Skin depth",
+  "formula": "delta = sqrt(rho_e / (pi f mu0 mu_r))",
+  "used_for": "How deep the current flows at each temperature and frequency",
+  "code": "materials.py: skin_depth",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Areitioaurtena, Segurajauregi, Akujärvi et al. (2021), A semi-analytical coupled simulation approach for induction heating, Advanced Modeling and Simulation in Engineering Sciences 8, 14",
+    "url": "https://doi.org/10.1186/s40323-021-00199-0",
+    "checked": "full text"
+   },
+   {
+    "cite": "Rudnev, Loveless, Cook (2017), Handbook of Induction Heating, CRC Press",
+    "url": "https://doi.org/10.1201/9781315117485",
+    "checked": "record only"
+   }
+  ],
+  "note": ""
+ },
+ {
+  "group": "Heating",
+  "what": "Permeability that falls with field strength and temperature",
+  "formula": "B = mu0 H + (2 Bs/pi) atan(pi mu0 (mu_r0 - 1) H / (2 Bs)) (1 - exp((T - Tc)/C)); Bs 1.32 T, mu_r0 1860, C 33.6 C, Tc 783 C",
+  "used_for": "Change of skin depth when the steel loses its magnetism",
+  "code": "materials.py: mu_r",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Areitioaurtena, Segurajauregi, Akujärvi et al. (2021), A semi-analytical coupled simulation approach for induction heating, Advanced Modeling and Simulation in Engineering Sciences 8, 14",
+    "url": "https://doi.org/10.1186/s40323-021-00199-0",
+    "checked": "full text"
+   },
+   {
+    "cite": "Areitioaurtena, Segurajauregi, Urresti et al. (2020), Predicting the induction hardened case in 42CrMo4 cylinders, Procedia CIRP 87, 545-550",
+    "url": "https://doi.org/10.1016/j.procir.2020.02.034",
+    "checked": "record only"
+   }
+  ],
+  "note": "Constants fitted by the source for 42CrMo4. For other steels they are borrowed and marked unverified."
+ },
+ {
+  "group": "Heating",
+  "what": "Heat falls off with depth, through hot and cold layers",
+  "formula": "dq/dx = -2 q / delta(T, H)",
+  "used_for": "Heat below the tooth surface",
+  "code": "solver.py: InductionSource.unit",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Areitioaurtena, Segurajauregi, Akujärvi et al. (2021), A semi-analytical coupled simulation approach for induction heating, Advanced Modeling and Simulation in Engineering Sciences 8, 14",
+    "url": "https://doi.org/10.1186/s40323-021-00199-0",
+    "checked": "full text"
+   }
+  ],
+  "note": "The source gives current density J = Js exp(-x/delta) and heat proportional to J squared, so heat falls with exp(-2x/delta). Our step: delta changes along the way from hot non-magnetic to cold magnetic steel."
+ },
+ {
+  "group": "Heating",
+  "what": "Field strength at the surface from the power density",
+  "formula": "H = sqrt(2 q delta / rho_e), repeated until H and delta agree",
+  "used_for": "Permeability at the surface",
+  "code": "solver.py: InductionSource.unit",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Areitioaurtena, Segurajauregi, Akujärvi et al. (2021), A semi-analytical coupled simulation approach for induction heating, Advanced Modeling and Simulation in Engineering Sciences 8, 14",
+    "url": "https://doi.org/10.1186/s40323-021-00199-0",
+    "checked": "full text"
+   }
+  ],
+  "note": "Follows from the source's Q = J^2 / (2 sigma) integrated over depth. The steps in between are ours."
+ },
+ {
+  "group": "Heating",
+  "what": "Share of heat on root and flanks, coil length, air gap and coverage",
+  "formula": "weight on the root 1.3, on the flanks 1.0; edges smoothed with the error function over one air gap",
+  "used_for": "Shape of the hardened layer around the tooth gap",
+  "code": "solver.py: InductionSource; process.py",
+  "basis": "own assumption",
+  "sources": [],
+  "note": "No source. These values stand in for the real inductor and must be fitted to hardness sections or thermocouples."
+ },
+ {
+  "group": "Heating",
+  "what": "Power follows a held peak surface temperature",
+  "formula": "P chosen in every time step so that the hottest heated point reaches the target",
+  "used_for": "Power curve",
+  "code": "solver.py: simulate",
+  "basis": "own assumption",
+  "sources": [],
+  "note": "Stands for a well-tuned recipe. With fixed power the calculation uses the entered generator power times efficiency."
+ },
+ {
+  "group": "Heating",
+  "what": "Spray following the coil",
+  "formula": "q = h (T - T_spray); h = 5000 W/m2K unless entered",
+  "used_for": "Cooling of the tooth gap",
+  "code": "solver.py: spray",
+  "basis": "own assumption",
+  "sources": [
+   {
+    "cite": "Kadanik, Burgschat, Reich et al. (2021), Experimental Determination of Heat Transfer using a Polymer Solution Shower during Induction Hardening, HTM 76(4), 249-260",
+    "url": "https://doi.org/10.1515/htm-2021-0007",
+    "checked": "abstract"
+   }
+  ],
+  "note": "The default value has no source. Real showers depend on distance, angle and polymer content; the paper listed measured this for a polymer shower and its values are not used here."
+ },
+ {
+  "group": "Heating",
+  "what": "Heat loss to air and radiation",
+  "formula": "q = h_air (T - T_air) + eps sigma (T^4 - T_air^4), sigma = 5.670374e-8 W/m2K4",
+  "used_for": "Losses from all other surfaces",
+  "code": "solver.py: simulate; fem.py: SIGMA",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Tiesinga, Mohr, Newell et al. (2021), CODATA recommended values of the fundamental physical constants: 2018, Reviews of Modern Physics 93, 025010",
+    "url": "https://doi.org/10.1103/RevModPhys.93.025010",
+    "checked": "record only"
+   }
+  ],
+  "note": "Air coefficient and emissivity are fixed values of ours without a source."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Austenite formation during fast heating",
+  "formula": "f = f_eq (1 - exp(-(b t)^n)), b = C exp(-dH / kT); C 2.84e20 1/s, n 1.525, dH 4.225 eV",
+  "used_for": "How much steel turns to austenite",
+  "code": "metallurgy.py: Kinetics.step",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Frerichs, Lu, Lübben, Radel (2021), Process Signature for Laser Hardening, Metals 11, 465",
+    "url": "https://doi.org/10.3390/met11030465",
+    "checked": "full text"
+   },
+   {
+    "cite": "Avrami (1939), Kinetics of Phase Change. I General Theory, Journal of Chemical Physics",
+    "url": "https://doi.org/10.1063/1.1750380",
+    "checked": "record only"
+   }
+  ],
+  "note": "Constants for AISI 4140 Q+T at 30 HRC from the source. Our addition: between Ac1 and Ac3 only the share (T - Ac1)/(Ac3 - Ac1) can form."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Adding up transformation over a changing temperature",
+  "formula": "sum of dt / tau(T) = 1",
+  "used_for": "Transformation in small time steps",
+  "code": "metallurgy.py: Kinetics.jmak_step",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Scheil (1935), Anlaufzeit der Austenitumwandlung, Archiv für das Eisenhüttenwesen",
+    "url": "https://doi.org/10.1002/srin.193500186",
+    "checked": "record only"
+   },
+   {
+    "cite": "Collins, Piemonte, Taylor et al. (2023), A Rapid, Open-Source CCT Predictor for Low-Alloy Steels, Metals 13, 1168",
+    "url": "https://doi.org/10.3390/met13071168",
+    "checked": "full text"
+   }
+  ],
+  "note": ""
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Ferrite, pearlite and bainite on cooling",
+  "formula": "tau = F(composition) S(X) / (2^(a G) (T0 - T)^n exp(-115060 / RT)); a 0.41, 0.32, 0.29; n 3, 3, 2",
+  "used_for": "Whether the layer cools fast enough to become martensite",
+  "code": "metallurgy.py: Kinetics.t1",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Collins, Piemonte, Taylor et al. (2023), A Rapid, Open-Source CCT Predictor for Low-Alloy Steels, Metals 13, 1168",
+    "url": "https://doi.org/10.3390/met13071168",
+    "checked": "full text"
+   },
+   {
+    "cite": "Li, Niebuhr, Meekisho, Atteridge (1998), A computational model for the prediction of steel hardenability, Metallurgical and Materials Transactions B",
+    "url": "https://doi.org/10.1007/s11663-998-0101-3",
+    "checked": "record only"
+   }
+  ],
+  "note": "All composition factors were compared with the printed equations and agree. Our simplification: the S(X) curve is replaced by an Avrami curve through its 1 % and 99 % points."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Temperatures Ae1, Ae3 and Bs from the composition",
+  "formula": "Ae3 = (1570 - 323C - 25Mn + 80Si - 32Ni - 3Cr - 32) 5/9; Ae1 = (1333 - 25Mn + 40Si - 26Ni + 42Cr - 32) 5/9; Bs = 637 - 58C - 35Mn - 15Ni - 34Cr - 41Mo",
+  "used_for": "Start of the transformations",
+  "code": "materials.py: Material",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Collins, Piemonte, Taylor et al. (2023), A Rapid, Open-Source CCT Predictor for Low-Alloy Steels, Metals 13, 1168",
+    "url": "https://doi.org/10.3390/met13071168",
+    "checked": "full text"
+   }
+  ],
+  "note": "The source names Grange (Ae1, Ae3) and Li (Bs). Ac1 and Ac3 of the main steels come from data sheets."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Largest ferrite share",
+  "formula": "lever rule between 0.02 % and 0.77 % carbon",
+  "used_for": "Limit on ferrite",
+  "code": "metallurgy.py: Kinetics.step",
+  "basis": "own assumption",
+  "sources": [],
+  "note": "Textbook lever rule for plain carbon steel, applied to alloy steel. It hardly matters where the layer is fully martensitic."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Martensite on quenching",
+  "formula": "f_M = f_A (1 - exp(-0.011 (Ms - T)))",
+  "used_for": "Martensite share",
+  "code": "metallurgy.py: Kinetics.step",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Koistinen, Marburger (1959), A general equation prescribing the extent of the austenite-martensite transformation, Acta Metallurgica 7, 59-60",
+    "url": "https://doi.org/10.1016/0001-6160(59)90170-1",
+    "checked": "record only"
+   },
+   {
+    "cite": "Goñi, Segurajauregi, Areitioaurtena et al. (2024), Influence of Material Composition and Quenching Severity on Numerical Prediction of Residual Stresses and Hardness in Induction-Hardened Cylinders, Processes 12, 2783",
+    "url": "https://doi.org/10.3390/pr12122783",
+    "checked": "full text"
+   }
+  ],
+  "note": ""
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Martensite start temperature",
+  "formula": "Ms = 565 - 600 (1 - exp(-0.96C)) - 31Mn - 13Si - 18Ni - 10Cr - 12Mo",
+  "used_for": "Start of martensite",
+  "code": "materials.py: Material",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "van Bohemen (2012), Bainite and martensite start temperature calculated with exponential carbon dependence, Materials Science and Technology",
+    "url": "https://doi.org/10.1179/1743284711y.0000000097",
+    "checked": "record only"
+   },
+   {
+    "cite": "Frerichs, Lu, Lübben, Radel (2021), Process Signature for Laser Hardening, Metals 11, 465",
+    "url": "https://doi.org/10.3390/met11030465",
+    "checked": "full text"
+   }
+  ],
+  "note": "Read from a collection of Ms formulas, not from the paper. For 42CrMo4 it agrees with the 321 +- 16 C measured in the second source."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Growth of austenite grains",
+  "formula": "d^3.015 = d0^3.015 + 1.154e13 t^0.823 exp(-236317 / RT)",
+  "used_for": "Grain size and its warning",
+  "code": "metallurgy.py: grain_step",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Wang, Qian, Guo, Pan (2013), Austenite Grain Growth Behavior of AISI 4140 Alloy Steel, Advances in Mechanical Engineering, 762890",
+    "url": "https://doi.org/10.1155/2013/762890",
+    "checked": "full text"
+   }
+  ],
+  "note": "Measured on AISI 4140 heated at 5 K/s and held for 0 to 480 s at 800 to 1100 C. Induction heating is much faster, so this is an estimate. The 1000 C warning limit is our own provisional value."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Hardness from composition and cooling rate",
+  "formula": "HV_M = 127 + 949C + 27Si + 11Mn + 8Ni + 16Cr + 21 log10(Vr); bainite and ferrite-pearlite alike; Vr in C/h at 700 C; mixed by phase share",
+  "used_for": "Hardness everywhere, and from it the hardened depth",
+  "code": "metallurgy.py: hardness",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Mori, Kubo, Okamura (2025), Simulation of hot stamping considering self-tempering, MATEC Web of Conferences 408, 01003 (prints the three Maynier formulas)",
+    "url": "https://www.matec-conferences.org/articles/matecconf/pdf/2025/02/matecconf_iddrg2025_01003.pdf",
+    "checked": "full text"
+   },
+   {
+    "cite": "Goñi, Segurajauregi, Areitioaurtena et al. (2024), Influence of Material Composition and Quenching Severity on Numerical Prediction of Residual Stresses and Hardness in Induction-Hardened Cylinders, Processes 12, 2783",
+    "url": "https://doi.org/10.3390/pr12122783",
+    "checked": "full text"
+   },
+   {
+    "cite": "Maynier, Jungmann, Dollet (1978), in Hardenability Concepts with Applications to Steels, eds. Doane and Kirkaldy, TMS-AIME, 518-545",
+    "url": "https://www.phase-trans.msm.cam.ac.uk/map/steel/programs/hardp-b.html",
+    "checked": "record only"
+   }
+  ],
+  "note": "The original book was not available. The formulas were compared with the first source, the unit of Vr with the second. Austenite is set to 100 HV, our assumption."
+ },
+ {
+  "group": "Phases and hardness",
+  "what": "Softening of martensite when it is heated again",
+  "formula": "HP = T (C + log10 t), C 18.78; HV = 1079.8 - 0.0396 HP",
+  "used_for": "A finished flank reheated by the next gap",
+  "code": "solver.py: temper; materials.py: tempered_hardness",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Hollomon, Jaffe (1945), Time-Temperature Relations in Tempering Steel, AIME",
+    "url": "https://onemine.org/documents/time-temperature-relations-in-tempering-steel",
+    "checked": "abstract"
+   },
+   {
+    "cite": "Dollhofer, Schüßler, Dietrich, Schulze (2026), J. Materials Research and Technology 44, 2181-2198 (AISI 4140, tempering hardness and austenite strength)",
+    "url": "https://publikationen.bibliothek.kit.edu/1000196264/188408264",
+    "checked": "full text"
+   }
+  ],
+  "note": "Varying temperature is added up with the equivalent time, as in the second source. The time unit, seconds, is our reading; it reproduces a steel maker's tempering table within about 60 HV."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Stress model: elastic, plastic, thermal, transformation and transformation-plastic strain",
+  "formula": "eps = eps_el + eps_pl + eps_th + eps_tr + eps_tp; von Mises yield, linear work hardening",
+  "used_for": "Permanent strain in the gear",
+  "code": "mechanics.py: update, Model",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Goñi, Segurajauregi, Areitioaurtena et al. (2024), Influence of Material Composition and Quenching Severity on Numerical Prediction of Residual Stresses and Hardness in Induction-Hardened Cylinders, Processes 12, 2783",
+    "url": "https://doi.org/10.3390/pr12122783",
+    "checked": "full text"
+   },
+   {
+    "cite": "Montalvo-Urquizo, Liu, Schmidt (2013), Simulation of quenching involved in induction hardening including mechanical effects, ZeTeM Report 13-02, University of Bremen",
+    "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+    "checked": "full text"
+   },
+   {
+    "cite": "Li, Xu, Wang et al. (2025), A Novel Model for Transformation-Induced Plasticity and Its Performance in Predicting Residual Stress in Quenched AISI 4140 Steel Cylinders, Metals 15, 450",
+    "url": "https://doi.org/10.3390/met15040450",
+    "checked": "full text"
+   }
+  ],
+  "note": "Small strains. The temperature acts on the stress, not the other way round."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Volume change when the steel transforms",
+  "formula": "eps = (rho_0 / rho_phase)^(1/3) (1 + alpha (T - 20)) - 1",
+  "used_for": "Growth of the martensite layer, shrinkage of austenite",
+  "code": "materials.py: phase_strain",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Montalvo-Urquizo, Liu, Schmidt (2013), Simulation of quenching involved in induction hardening including mechanical effects, ZeTeM Report 13-02, University of Bremen",
+    "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+    "checked": "full text"
+   }
+  ],
+  "note": "The source uses the linear form of the same expression. Densities and expansion of each phase are from its table."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Transformation plasticity",
+  "formula": "d eps_tp = 3/2 K s df, K = 5.2e-5 per MPa",
+  "used_for": "Extra strain when steel transforms under stress",
+  "code": "distortion.py: element_props; mechanics.py: update",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Greenwood, Johnson (1965), The deformation of metals under small stresses during phase transformations, Proc. Royal Society A",
+    "url": "https://doi.org/10.1098/rspa.1965.0029",
+    "checked": "record only"
+   },
+   {
+    "cite": "Montalvo-Urquizo, Liu, Schmidt (2013), Simulation of quenching involved in induction hardening including mechanical effects, ZeTeM Report 13-02, University of Bremen",
+    "url": "https://www.math.uni-bremen.de/zetem/cms/media.php/262/ZeTeM_Report_13_02.pdf",
+    "checked": "full text"
+   },
+   {
+    "cite": "Goñi, Segurajauregi, Areitioaurtena et al. (2024), Influence of Material Composition and Quenching Severity on Numerical Prediction of Residual Stresses and Hardness in Induction-Hardened Cylinders, Processes 12, 2783",
+    "url": "https://doi.org/10.3390/pr12122783",
+    "checked": "full text"
+   }
+  ],
+  "note": "The linear form is that of the second source. The third uses 4.2e-5 per MPa and the factor f(2 - f). The calibration may change K."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Yield strength from hardness",
+  "formula": "Rp = 2.88 HV - 90.7 (MPa) at room temperature, times a factor that falls with temperature",
+  "used_for": "Strength of core and hardened layer",
+  "code": "materials.py: mechanical",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Goñi, Segurajauregi, Areitioaurtena et al. (2024), Influence of Material Composition and Quenching Severity on Numerical Prediction of Residual Stresses and Hardness in Induction-Hardened Cylinders, Processes 12, 2783",
+    "url": "https://doi.org/10.3390/pr12122783",
+    "checked": "full text"
+   },
+   {
+    "cite": "Pavlina, Van Tyne (2008), Correlation of Yield Strength and Tensile Strength with Hardness for Steels, J. Materials Engineering and Performance",
+    "url": "https://doi.org/10.1007/s11665-008-9225-5",
+    "checked": "record only"
+   }
+  ],
+  "note": "The factors with temperature come from a damaged table copy and are marked unverified in the material list."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Yield strength of austenite",
+  "formula": "87.8 + 254C + 15.1Si + 2.5Cr + 14.5Mo + 10.5/sqrt(d), times a cubic in temperature (MPa)",
+  "used_for": "Strength of the hot layer",
+  "code": "data/materials.json: yield_austenite",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Dollhofer, Schüßler, Dietrich, Schulze (2026), J. Materials Research and Technology 44, 2181-2198 (AISI 4140, tempering hardness and austenite strength)",
+    "url": "https://publikationen.bibliothek.kit.edu/1000196264/188408264",
+    "checked": "full text"
+   }
+  ],
+  "note": "The source takes it from van Bohemen (2018), which we did not read. It hardly changes the ring's result."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Work hardening is lost when steel changes phase",
+  "formula": "kept share = share of the old phase that remains",
+  "used_for": "Strength after hardening",
+  "code": "distortion.py: element_props",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Leblond (1989), Mathematical modelling of transformation plasticity in steels II: Coupling with strain hardening phenomena, Int. J. Plasticity",
+    "url": "https://doi.org/10.1016/0749-6419(89)90002-8",
+    "checked": "record only"
+   }
+  ],
+  "note": "Simple version of the idea; not the paper's equation."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Implicit stress update with consistent tangent",
+  "formula": "radial return: scale the trial stress back to the yield surface",
+  "used_for": "Stable solution of each load step",
+  "code": "mechanics.py: update",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Simo, Taylor (1985), Consistent tangent operators for rate-independent elastoplasticity, Computer Methods in Applied Mechanics and Engineering",
+    "url": "https://doi.org/10.1016/0045-7825(85)90070-2",
+    "checked": "record only"
+   },
+   {
+    "cite": "Simo, Hughes (1998), Computational Inelasticity, Springer",
+    "url": "https://doi.org/10.1007/b98904",
+    "checked": "record only"
+   }
+  ],
+  "note": "Extended by us with transformation plasticity in closed form. Checked against exact solutions for a pressurised cylinder and a clamped bar."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Hexahedra that do not lock",
+  "formula": "mean dilatation (B-bar), 8 corner nodes, 8 integration points",
+  "used_for": "Correct stiffness when metal flows without volume change",
+  "code": "mechanics.py: MechFEM",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Hughes (1980), Generalization of selective integration procedures to anisotropic and nonlinear media, Int. J. Numerical Methods in Engineering",
+    "url": "https://doi.org/10.1002/nme.1620150914",
+    "checked": "record only"
+   }
+  ],
+  "note": ""
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "The rest of the ring holds the gap being hardened",
+  "formula": "stiffness of the other pitches condensed to the two cut planes",
+  "used_for": "Constraint during heating and quench",
+  "code": "ring.py: Chain, rest_of_ring",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Guyan (1965), Reduction of stiffness and mass matrices, AIAA Journal",
+    "url": "https://doi.org/10.2514/3.2874",
+    "checked": "record only"
+   }
+  ],
+  "note": "Static condensation, repeated pitch by pitch. Checked: strain next to the gap agrees with the complete ring within 0.22 %."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "From one gap to the whole ring by permanent (inherent) strain",
+  "formula": "K u = force of the permanent strain, elastic ring",
+  "used_for": "Diameters, flatness, ovality, pitch",
+  "code": "distortion.py: inherent_force, superpose",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Deng, Ma, Murakawa (2011), Finite Element Analysis of Welding Distortion in a Large Thin-plate Panel Structure, Transactions of JWRI 40(1), 89-100",
+    "url": "https://ir.library.osaka-u.ac.jp/repo/ouka/all/5503/jwri40_01_089.pdf",
+    "checked": "full text"
+   },
+   {
+    "cite": "Ueda, Fukuda, Tanigawa (1979), New Measuring Method of 3-Dimensional Residual Stresses Based on Theory of Inherent Strain",
+    "url": "https://doi.org/10.2534/jjasnaoe1968.1979.203",
+    "checked": "record only"
+   }
+  ],
+  "note": "Known from welding: a detailed local model first, then an elastic model of the whole part. Checked on tooth gaps: three pitches hardened directly agree with the shortcut within 2 % (solver 0.4.0)."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Response of the 360 degree ring",
+  "formula": "discrete Fourier transform over the pitches",
+  "used_for": "Ring shape from loads in any pitch",
+  "code": "ring.py: CyclicRing",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Thomas (1979), Dynamics of rotationally periodic structures, Int. J. Numerical Methods in Engineering",
+    "url": "https://doi.org/10.1002/nme.1620140107",
+    "checked": "record only"
+   }
+  ],
+  "note": "The paper treats vibration of repeated sectors; the static case used here is simpler."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Every gap after the first behaves like the second",
+  "formula": "strain of gap 2 placed in all pitches, mirrored where the order demands it",
+  "used_for": "Ring result from two calculated gaps",
+  "code": "distortion.py: superpose",
+  "basis": "own assumption",
+  "sources": [],
+  "note": "No source. The very first and last gap of a real ring differ slightly."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Size changes not yet compared with measurements",
+  "formula": "",
+  "used_for": "Comparison that is still open",
+  "code": "none",
+  "basis": "own assumption",
+  "sources": [
+   {
+    "cite": "Fechte-Heinen, Surm, Babb, Steinbacher (2025), Distortion of gears due to induction hardening with the gap-to-gap technique, 6th Int. Conf. Quenching and Control of Distortion",
+    "url": "https://studio.m-anage.com/asm/qde2025/webprogram/Paper62786.html",
+    "checked": "abstract"
+   },
+   {
+    "cite": "Saputro, Chiang, Huang et al. (2023), Origin of non-uniform tooth flank hardening distribution in SCM440 mobile induction heat-treated steel spur gears, Int. J. Advanced Manufacturing Technology",
+    "url": "https://doi.org/10.1007/s00170-023-12859-z",
+    "checked": "abstract"
+   }
+  ],
+  "note": "These papers treat the same process on smaller gears. We found no published distortion values for slewing rings, so our size changes have not been compared with any measurement yet."
+ },
+ {
+  "group": "Mesh and accuracy",
+  "what": "Only hexahedra",
+  "formula": "",
+  "used_for": "Cells of the heat and stress model",
+  "code": "geometry.py: build_mesh",
+  "basis": "own assumption",
+  "sources": [
+   {
+    "cite": "Schneider, Hu, Gao et al. (2022), A Large-Scale Comparison of Tetrahedral and Hexahedral Elements for Solving Elliptic PDEs with the Finite Element Method, ACM Transactions on Graphics",
+    "url": "https://doi.org/10.1145/3508372",
+    "checked": "record only"
+   }
+  ],
+  "note": "Required for this tool. The paper compares hexahedra and tetrahedra in detail; it is listed for reference and no value is taken from it."
+ },
+ {
+  "group": "Mesh and accuracy",
+  "what": "Limits for cell shape",
+  "formula": "aspect ratio 1 to 4 and scaled Jacobian 0.5 to 1 are called acceptable",
+  "used_for": "Judging the mesh",
+  "code": "geometry.py: quality_summary",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Sandia National Laboratories, Cubit 15.8 user documentation, Metrics for Hexahedral Elements",
+    "url": "https://www.sandia.gov/files/cubit/15.8/help_manual/WebHelp/mesh_generation/mesh_quality_assessment/hexahedral_metrics.htm",
+    "checked": "full text"
+   },
+   {
+    "cite": "Knupp (2001), Algebraic Mesh Quality Metrics, SIAM Journal on Scientific Computing",
+    "url": "https://doi.org/10.1137/S1064827500371499",
+    "checked": "record only"
+   }
+  ],
+  "note": "Eight test gears, mesh 2 to 4: at least 96 % of the cells have an aspect ratio up to 4, the worst 4.8. At most 0.15 % of the cells fall below 0.5 in scaled Jacobian (worst 0.21); they lie where the tooth gap meets a flange."
+ },
+ {
+  "group": "Mesh and accuracy",
+  "what": "Mesh and time-step check",
+  "formula": "same case on finer meshes; straight-line fit against h or h^2",
+  "used_for": "Estimated error left at each mesh size",
+  "code": "study.py; convergence.py",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Roache (1994), Perspective: A Method for Uniform Reporting of Grid Refinement Studies, J. Fluids Engineering",
+    "url": "https://doi.org/10.1115/1.2910291",
+    "checked": "record only"
+   },
+   {
+    "cite": "ASME V&V 20-2009 (R2021), Standard for Verification and Validation in Computational Fluid Dynamics and Heat Transfer",
+    "url": "https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-fluid-dynamics-and-heat-transfer",
+    "checked": "record only"
+   },
+   {
+    "cite": "ASME V&V 10-2006, Guide for Verification and Validation in Computational Solid Mechanics",
+    "url": "https://webstore.ansi.org/preview-pages/ASME/preview_VV-10_2006_R2016.pdf",
+    "checked": "record only"
+   }
+  ],
+  "note": "Follows the idea of the sources: exact solutions first, then refinement, then measurements. No conformity with the standards is claimed, and the last step waits for real rings."
+ },
+ {
+  "group": "Mesh and accuracy",
+  "what": "Comparison with exact solutions of heat flow",
+  "formula": "half space with constant flux, with convection, with skin-depth heating, and with a moving source",
+  "used_for": "Test of the heat solver, limit 2 %",
+  "code": "tests/test_analytical.py",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Cline, Anthony (1977), Heat treating and melting material with a scanning laser or electron beam, J. Applied Physics",
+    "url": "https://doi.org/10.1063/1.324261",
+    "checked": "record only"
+   }
+  ],
+  "note": "The first three are standard solutions (Carslaw and Jaeger, Conduction of Heat in Solids; book not read here)."
+ },
+ {
+  "group": "Mesh and accuracy",
+  "what": "Comparison with exact solutions of stress",
+  "formula": "heated thick ring, pressurised elastic-plastic cylinder, clamped bar, transformation under constant stress",
+  "used_for": "Test of the stress solver",
+  "code": "tests/test_mechanics.py",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Simo, Hughes (1998), Computational Inelasticity, Springer",
+    "url": "https://doi.org/10.1007/b98904",
+    "checked": "record only"
+   }
+  ],
+  "note": "Classical textbook solutions, written out in the test file."
+ },
+ {
+  "group": "Mesh and accuracy",
+  "what": "Equation solvers",
+  "formula": "conjugate gradients (heat); direct factorisation (stress)",
+  "used_for": "Solving the large equation systems",
+  "code": "fem.py: solve; mechanics.py: Factor",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Hestenes, Stiefel (1952), Methods of conjugate gradients for solving linear systems, J. Research of the National Bureau of Standards",
+    "url": "https://doi.org/10.6028/jres.049.044",
+    "checked": "record only"
+   },
+   {
+    "cite": "Schenk, Gärtner (2004), Solving unsymmetric sparse systems of linear equations with PARDISO, Future Generation Computer Systems",
+    "url": "https://doi.org/10.1016/j.future.2003.07.011",
+    "checked": "record only"
+   }
+  ],
+  "note": ""
+ },
+ {
+  "group": "Calibration",
+  "what": "Fit of seven uncertain values to measured rings",
+  "formula": "minimise (y - f(x))' S^-1 (y - f(x)) + x' x, x in units of the prior spread",
+  "used_for": "Calibration",
+  "code": "calibrate.py: solve, fit",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Tarantola (2005), Inverse Problem Theory and Methods for Model Parameter Estimation, SIAM",
+    "url": "https://doi.org/10.1137/1.9780898717921",
+    "checked": "record only"
+   }
+  ],
+  "note": "The prior spreads are our own; each is listed with its reason in calibrate.py."
+ },
+ {
+  "group": "Calibration",
+  "what": "Updating the slopes between full runs",
+  "formula": "J_new = J + (df - J dx) dx' / (dx' dx)",
+  "used_for": "Fewer full runs in the fit",
+  "code": "calibrate.py: fit",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Broyden (1965), A class of methods for solving nonlinear simultaneous equations, Mathematics of Computation",
+    "url": "https://doi.org/10.1090/S0025-5718-1965-0198670-6",
+    "checked": "record only"
+   }
+  ],
+  "note": ""
+ },
+ {
+  "group": "Calibration",
+  "what": "Error on rings the fit has not seen",
+  "formula": "each ring left out once and predicted from the others",
+  "used_for": "Range for a new design; condition for the label calibrated",
+  "code": "calibrate.py: fit, ranges",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "Stone (1974), Cross-Validatory Choice and Assessment of Statistical Predictions, J. Royal Statistical Society B",
+    "url": "https://doi.org/10.1111/j.2517-6161.1974.tb00994.x",
+    "checked": "record only"
+   }
+  ],
+  "note": "The conditions (at least 3 real rings, left-out error up to 30 %) are our own."
+ }
+]

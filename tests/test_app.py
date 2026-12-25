@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 ROOT = Path(__file__).resolve().parent.parent; sys.path[:0] = [str(ROOT / "app"), str(ROOT)]
 pytest.importorskip("streamlit"); pytest.importorskip("reportlab")
-import fields, ranges, report, store, worker
+import evidence, fields, gear, ranges, report, store, worker
 from ringsim.geometry import Ring
 
 
@@ -24,13 +24,13 @@ def test_3d_file_holds_the_solver_result(run):
     for j in range(z):
         src = a["cU"] if r[j] > r[(j + 1) % z] else a["cM"]
         for p in range(z): C[p] += src[(p - j) % z]
-    u = np.tensordot(C, a["B"], 1) + a["temper"]; rad = np.hypot(a["p"][:, 0], a["p"][:, 1]); back = a["row"] == 0; got = 2 * u[:, back, 0].mean(); want = next(q["value"] for q in run["res"]["rows"] if q["name"].startswith("DL, ") and q["name"].endswith("mean change"))
+    u = np.tensordot(C, a["B"], 1) + a["temper"]; rad = np.hypot(a["p"][:, 0], a["p"][:, 1]); back = np.abs(rad - rad.max()) < 1e-2; got = 2 * u[:, back, 0].mean(); want = next(q["value"] for q in run["res"]["rows"] if q["name"].startswith("DL, ") and q["name"].endswith("mean change"))
     assert abs(got - want) < 0.03 * abs(want) and rad[back].std() < 1e-2; assert h["basis_error"] < 2e-3
     assert abs(h["buildup"]["DL"][-1] + 2 * np.mean(a["temper"][back, 0]) - want) < 0.03 * abs(want)
 
 
 def test_mirror_numbers_are_consistent(run):
-    _, a = fields.unpack((run["folder"] / "view.bin").read_bytes()); m = a["mirror"].astype(int); assert (m[m] == np.arange(len(m))).all(); assert (a["col"][m] == a["col"].max() - a["col"]).all()
+    _, a = fields.unpack((run["folder"] / "view.bin").read_bytes()); m = a["mirror"].astype(int); assert (m[m] == np.arange(len(m))).all(); sd = a["side"]; assert (sd == 1).sum() == (sd == 2).sum() > 0 and (sd[m][sd == 1] == 2).all() and (sd[m][sd == 2] == 1).all()
 
 
 def test_ranges_hold_the_result(run):
@@ -44,14 +44,14 @@ def test_reports(run, tmp_path):
     report.pdf(run, tmp_path / "r.pdf", dict(author="Ayşe", number="7", note="ğüşiöç")); report.excel(run, tmp_path / "r.xlsx", {}, 1.5)
     import openpyxl, pypdfium2
     d = pypdfium2.PdfDocument(tmp_path / "r.pdf"); t = "".join(d[i].get_textpage().get_text_range() for i in range(len(d))); assert "Uncalibrated, trend only" in t and "Şöğüt" in t and "unverified" in t; d.close()
-    w = openpyxl.load_workbook(tmp_path / "r.xlsx"); assert all("ncalibrated" in s["A2"].value for s in w); assert w["Changes"]["B5"].value == pytest.approx(run["res"]["rows"][0]["value"]); assert w["Allowance"]["C7"].value == "=B7*$B$3"
+    w = openpyxl.load_workbook(tmp_path / "r.xlsx"); assert all("ncalibrated" in s["A2"].value for s in w); assert w["Distortion"]["C5"].value == pytest.approx(run["res"]["rows"][0]["value"]); assert w["Allowance"]["C7"].value == "=B7*$B$3"
 
 
 def test_bad_input_is_reported(tmp_path):
     c = store.default_case(); c["process"]["coil_length"] = 90.0; c["kind"] = "heat"; (tmp_path / "case.json").write_text(json.dumps(c)); assert worker.run(tmp_path) == 1; assert "coil is longer" in json.loads((tmp_path / "status.json").read_text())["error"]
 
 
-@pytest.mark.parametrize("page", ["design", "result", "compare", "report", "calibration", "about"])
+@pytest.mark.parametrize("page", ["design", "result", "compare", "report", "calibration", "evidence", "about"])
 def test_pages_open(page):
     from streamlit.testing.v1 import AppTest
     t = AppTest.from_file(str(ROOT / "app" / "pages_" / f"{page}.py"), default_timeout=60).run(); assert not t.exception, t.exception; assert not [e for e in t.main if e.type == "doc_string"]
@@ -69,3 +69,27 @@ def test_every_result_page_shows_the_label():
     if len([r for r in store.runs() if r["state"] == "done" and r["kind"] == "ring"]) < 2: pytest.skip("needs the two example runs")
     for page in ("result", "compare"):
         t = AppTest.from_file(str(ROOT / "app" / "pages_" / f"{page}.py"), default_timeout=60).run(); assert any("ncalibrated, trend only" in m.value for m in t.markdown), page
+
+
+def test_only_the_gear_is_shown(run):
+    """The picture holds the teeth and a thin band behind them, never the body."""
+    h, a = fields.unpack((run["folder"] / "view.bin").read_bytes()); p = a["p"][a["hex"][a["cgear"] == 1].astype(int)].reshape(-1, 3); r = np.hypot(p[:, 0], p[:, 1]); z0, z1 = h["gear_zone"]
+    assert p[:, 2].min() >= z0 - 1e-3 and p[:, 2].max() <= z1 + 1e-3; assert abs(r.max() - h["r_root"] - h["band"]) < 6 and r.min() == pytest.approx(h["r_tip"], abs=.5)
+
+
+def test_hardening_only(tmp_path):
+    c = store.default_case(); c.update(kind="gear", ring_mesh=dict(h=4.0, dt=0.2, h_ring=3.0)); (tmp_path / "case.json").write_text(json.dumps(c)); assert worker.run(tmp_path) == 0
+    r = json.loads((tmp_path / "results.json").read_text()); assert "rows" not in r and r["key"]["depth_root"] > 1 and r["quality"]["hexahedra_share"] == 1; h, _ = fields.unpack((tmp_path / "view.bin").read_bytes()); assert h["kind"] == "gear"
+
+
+@pytest.mark.parametrize("preset", sorted(store.PRESETS.glob("*.json"), key=lambda p: p.name), ids=lambda p: p.stem)
+def test_gear_inputs_give_the_same_ring(preset):
+    a = store.read(preset)["ring"]; b = gear.to_ring(gear.from_ring(a)); x, y = Ring(**a), Ring(**b)
+    assert x.r_tip == pytest.approx(y.r_tip) and x.r_root == pytest.approx(y.r_root) and x.DL == pytest.approx(y.DL) and x.gear_zone == pytest.approx(y.gear_zone) and x.teeth == y.teeth
+
+
+def test_evidence_is_complete():
+    I = evidence.items(); assert len({q["what"] for q in I}) == len(I)
+    for q in I:
+        assert q["basis"] in evidence.BASIS and q["group"] in evidence.GROUPS, q["what"]; assert q["sources"] or (q["basis"] == "own assumption" and q["note"]), q["what"]
+        for s in q["sources"]: assert s["url"].startswith("https://") and s["cite"] and s["checked"], q["what"]

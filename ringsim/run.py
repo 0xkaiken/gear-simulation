@@ -14,7 +14,7 @@ from .solver import depth_lines, shd_along, simulate
 def default_case():
     return dict(note="Placeholder ring and recipe, not a real part. Lengths in mm, temperatures in C.",
                 ring=asdict(Ring()), material=dict(name="42CrMo4 Q+T", overrides={}), process=Process().as_dict(),
-                hardness_limit_HV=550, mesh=dict(h=1.4, dt=0.1),
+                hardness_limit_HV=550, mesh=dict(h=2.0, dt=0.1),
                 process_units={k: f"{u}, allowed {lo} to {hi}" for k, (u, lo, hi) in RANGES.items()})
 
 
@@ -32,7 +32,7 @@ def run_case(case, out, verbose=True, plots=True):
              f"Next gap's surface reaches {r.neighbour_Tmax:.0f} C",
              f"Heat into the steel {r.hist['P'][on].min()/1e3:.1f} to {r.hist['P'][on].max()/1e3:.1f} kW; at the coil "
              f"{r.hist['P'][on].min()/1e3/pr.efficiency:.1f} to {r.hist['P'][on].max()/1e3/pr.efficiency:.1f} kW at efficiency {pr.efficiency}",
-             f"Energy balance error {100*r.energy['error']:.2f} %; run time {r.wall:.0f} s; {r.mesh.info['nodes']} nodes", "Mesh size factor h = %.2g, time step %.3g s" % (case.get("mesh", {}).get("h", 1.4), case.get("mesh", {}).get("dt", 0.1)), "", "Warnings:"]
+             f"Energy balance error {100*r.energy['error']:.2f} %; run time {r.wall:.0f} s; {r.mesh.info['nodes']} nodes", "Mesh h = %.2g mm, time step %.3g s" % (case.get("mesh", {}).get("h", 2.0), case.get("mesh", {}).get("dt", 0.1)), "", "Warnings:"]
     lines += [f"- {w}" for w in r.warnings] or ["- none"]
     lines += ["", "Material values and their status:"]
     lines += [f"- {q['property']} = {q['value'][:90]} {q['unit']} [{q['status']}] {q['source']}" for q in mat.table()]

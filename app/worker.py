@@ -45,8 +45,16 @@ def run(folder):
             rec = D.Recorder(0.3); tell(0.02, "Heating and quench of one tooth gap")
             r = D.simulate(ring, mat, pr, h=m["h"], dt=m["dt"], record=rec, progress=lambda f: tell(.02 + .9*f)); tell(.93, "Hardened depth")
             kp, series = heat_summary(r, lim); res.update(key=kp, warnings=list(r.warnings), nodes=int(r.mesh.info["nodes"])); blob = fields.from_heat(r, rec)
+        elif case["kind"] == "gear":                      # two gaps in a row, as in the full run, without the stress model
+            from ringsim.geometry import build_mesh
+            from ringsim.ring import mirror_nodes
+            tell(.02, "First gap: heating and quench"); rec = [D.Recorder(0.3), D.Recorder(0.3)]
+            r1 = D.simulate(ring, mat, pr, h=m["h"], dt=m["dt"], record=rec[0], progress=lambda f: tell(.02 + .46*f)); gm = r1.mesh; mi = mirror_nodes(gm)
+            state = dict(phases={k: v[mi] for k, v in r1.phases.items()}, HP=r1.HP[mi], vr700=r1.vr0[mi], T=r1.T[mi] if setup.order == "sequential" else np.full(len(mi), float(pr.initial_temperature)))
+            tell(.49, "Second gap: heating and quench"); r2 = D.simulate(ring, mat, pr, dt=m["dt"], mesh=gm, record=rec[1], state0=state, progress=lambda f: tell(.49 + .46*f)); tell(.96, "Hardened depth")
+            kp, series = heat_summary(r1, lim); res.update(key=kp, warnings=list(r1.warnings), nodes=int(gm.p.shape[1]), quality=gm.info.get("quality")); blob = fields.from_gear(r1, r2, rec, setup.order)
         else:
-            names = {0: "First gap: heating and quench", .15: "First gap: stress", .4: "Second gap: heating and quench", .55: "Second gap: stress", .8: "Whole ring: response to every gap", 1.0: "Whole ring: measuring"}
+            names = {0: "First gap: heating and quench", .15: "First gap: stress", .4: "Second gap: heating and quench", .55: "Second gap: stress", .8: "Whole gear: response to every gap", 1.0: "Whole gear: measuring"}
             old = D.simulate; base = [.02]
 
             def simulate(*a, **k):                        # fine progress inside the two heat runs
@@ -54,7 +62,7 @@ def run(folder):
 
             def step(f):
                 base[0] = f; tell(min(f, .985), names.get(round(f, 2)))
-            D.simulate = simulate; tell(.01, "Mesh and stiffness of the ring"); st["step"] = names[0]
+            D.simulate = simulate; tell(.01, "Mesh and stiffness"); st["step"] = names[0]
             try:
                 with fields.keep_snapshots() as recs:
                     o = D.run_distortion(ring, mat, pr, setup, h=m["h"], dt=m["dt"], h_ring=m["h_ring"], progress=step)
@@ -62,7 +70,7 @@ def run(folder):
                 D.simulate = old
             tell(.985, "Saving 3D fields"); kp, series = heat_summary(o["heat1"], lim); M = o["measures"]; T = M["teeth"]
             rows = [dict(name=a, value=float(b), note=c) for a, b, c in table(M)]
-            res.update(key=kp, rows=rows, warnings=list(o["warnings"]), nodes=int(o["model"].gm.info["nodes"]), peeq=float(o["gap2"]["state"].peeq.max()),
+            res.update(key=kp, rows=rows, warnings=list(o["warnings"]), nodes=int(o["model"].gm.info["nodes"]), quality=o["model"].gm.info.get("quality"), peeq=float(o["gap2"]["state"].peeq.max()),
                        residual=[float(o[g]["residual"]) for g in ("gap1", "gap2")],
                        ends={k: [v["upper_end"], v["lower_end"]] for k, v in M["diameters"].items()})
             series.update(angle=M["angle_deg"], thickness=T["thickness"], pitch_left=T["left"]["single_pitch"], pitch_right=T["right"]["single_pitch"], lead_z=T["z"],

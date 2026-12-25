@@ -1,0 +1,27 @@
+[
+ {
+  "h": 4.0,
+  "name": "Draft",
+  "means": "Largest blocks. For quick comparisons of ideas, not for final numbers.",
+  "time_min": 4.4,
+  "nodes": 7794
+ },
+ {
+  "h": 3.0,
+  "name": "Everyday",
+  "default": true,
+  "means": "Smaller blocks, closer result.",
+  "time_min": 9.5,
+  "nodes": 14781
+ },
+ {
+  "h": 2.5,
+  "name": "Fine",
+  "means": "For a check of a chosen design. Longer; time not measured yet."
+ },
+ {
+  "h": 2.0,
+  "name": "Finest",
+  "means": "Smallest blocks, longest run; time not measured yet."
+ }
+]

@@ -15,7 +15,7 @@ from .run import default_case
 
 
 def add_setup(case):
-    case.setdefault("setup", Setup().as_dict()); case.setdefault("ring_mesh", dict(h=3.0, dt=0.1, h_ring=3.5))
+    case.setdefault("setup", Setup().as_dict()); case.setdefault("ring_mesh", dict(h=3.0, dt=0.1, h_ring=3.0))
     case.setdefault("setup_units", {k: f"{u}, allowed {lo} to {hi}" for k, (u, lo, hi) in SETUP_RANGES.items()}); return case
 
 

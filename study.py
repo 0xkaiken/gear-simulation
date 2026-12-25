@@ -1,5 +1,5 @@
 """Mesh, time-step and sensitivity runs of the ring distortion model.
-Usage: python study.py name '{"h": 3.0, "setup": {...}, "ring": {...}, "process": {...}, "material": {...}}' folder"""
+Usage: python study.py name '{"h": 3, "setup": {...}, "ring": {...}, "process": {...}, "material": {...}}' folder"""
 import json, pickle, sys
 from pathlib import Path
 import numpy as np
@@ -13,7 +13,7 @@ from ringsim.process import Process
 
 def one(name, c, folder):
     o = run_distortion(Ring(**c.get("ring", {})), Material(c.get("name", "42CrMo4 Q+T"), c.get("material")), Process(**c.get("process", {})),
-                       Setup(**c.get("setup", {})), h=c.get("h", 3.0), dt=c.get("dt", 0.1), h_ring=c.get("h_ring", 3.5), dz=c.get("dz", 1.0), depth=c.get("depth"), verbose=True)
+                       Setup(**c.get("setup", {})), h=c.get("h", 3.0), dt=c.get("dt", 0.1), h_ring=c.get("h_ring", 3.0), dz=c.get("dz", 1.0), verbose=True)
     rows = table(o["measures"]); f = Path(folder); f.mkdir(parents=True, exist_ok=True)
     json.dump(dict(name=name, case=c, nodes=o["model"].gm.info["nodes"], wall=o["wall"], warnings=o["warnings"], values={k: v for k, v, _ in rows},
                    residual=[o[g]["residual"] for g in ("gap1", "gap2")], peeq=float(o["gap2"]["state"].peeq.max())), open(f / f"{name}.json", "w"), indent=1, default=float)
