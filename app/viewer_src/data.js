@@ -18,13 +18,14 @@ export const half = v => HF[v];
 export function toFloat(h) { const o = new Float32Array(h.length); for (let i = 0; i < h.length; i++) o[i] = HF[h[i]]; return o; }
 
 const F = [[0, 1, 4, 2], [3, 5, 7, 6], [0, 1, 5, 3], [2, 4, 7, 6], [0, 2, 6, 3], [1, 4, 7, 5]];
-/** Outer faces of the cells e for which keep(e) is true, with smooth normals and feature edges. */
-export function skin(D, keep) {
-  const { p, hex, side, mirror } = D.a, ne = hex.length / 8, N = p.length / 3, seen = new Map(), P = i => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+/** Outer faces of the cells e for which keep(e) is true, with smooth normals and feature edges.
+ *  Faces that a section has opened, that is where the next cell fulfils base(e) but not keep(e), come in idxS. */
+export function skin(D, keep, base) {
+  const { p, hex, side, mirror } = D.a, ne = hex.length / 8, N = p.length / 3, seen = new Map(), open = new Set(), fk = q => { const s = [...q].sort((x, y) => x - y); return (s[0] * N + s[1]) * N + s[2]; }, P = i => [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
   for (let e = 0; e < ne; e++) {
-    if (!keep(e)) continue; const h = hex.subarray(8 * e, 8 * e + 8);
+    if (!keep(e)) { if (base?.(e)) for (const f of F) open.add(fk(f.map(i => hex[8 * e + i]))); continue; } const h = hex.subarray(8 * e, 8 * e + 8);
     let cx = 0, cy = 0, cz = 0; for (const i of h) { cx += p[3 * i] / 8; cy += p[3 * i + 1] / 8; cz += p[3 * i + 2] / 8; }
-    for (const f of F) { const q = [h[f[0]], h[f[1]], h[f[2]], h[f[3]]], s = [...q].sort((x, y) => x - y), k = (s[0] * N + s[1]) * N + s[2]; if (seen.has(k)) seen.set(k, null); else seen.set(k, [q, cx, cy, cz]); }
+    for (const f of F) { const q = [h[f[0]], h[f[1]], h[f[2]], h[f[3]]], k = fk(q); if (seen.has(k)) seen.set(k, null); else seen.set(k, [q, cx, cy, cz]); }
   }
   const quads = [], nor = [], at = new Map();
   for (const v of seen.values()) {
@@ -34,9 +35,9 @@ export function skin(D, keep) {
     if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) { q.reverse(); n = n.map(x => -x); }
     const i = quads.length; quads.push(q); nor.push(n); for (const x of q) { if (!at.has(x)) at.set(x, []); at.get(x).push(i); }
   }
-  const pos = [], nr = [], nid = [], mir = [], idx = [], idxL = [], idxR = [], ids = new Map(), cs = Math.cos(32 * Math.PI / 180);
+  const pos = [], nr = [], nid = [], mir = [], idx = [], idxL = [], idxR = [], idxS = [], ids = new Map(), cs = Math.cos(32 * Math.PI / 180);
   const vert = (x, f) => { const n0 = nor[f], s = [0, 0, 0]; for (const g of at.get(x)) { const n = nor[g]; if (n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2] > cs) for (let i = 0; i < 3; i++) s[i] += n[i]; } const L = Math.hypot(...s); const k = x + '|' + s.map(v => Math.round(v / L * 60)).join(); let j = ids.get(k); if (j === undefined) { j = nid.length; ids.set(k, j); pos.push(...P(x)); nr.push(s[0] / L, s[1] / L, s[2] / L); nid.push(x); mir.push(mirror[x]); } return j; };
-  quads.forEach((q, f) => { const [a, b, c, d] = q.map(x => vert(x, f)); (q.every(x => side[x] === 1) ? idxL : q.every(x => side[x] === 2) ? idxR : idx).push(a, b, c, a, c, d); });
+  quads.forEach((q, f) => { const [a, b, c, d] = q.map(x => vert(x, f)); (q.every(x => side[x] === 1) ? idxL : q.every(x => side[x] === 2) ? idxR : open.has(fk(q)) ? idxS : idx).push(a, b, c, a, c, d); });
   const ed = new Map(), mesh = [], feat = [];
   quads.forEach((q, f) => { for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], k = a < b ? a * N + b : b * N + a; if (ed.has(k)) ed.get(k).push(f); else ed.set(k, [f]); } });
   for (const [k, f] of ed) {
@@ -46,5 +47,5 @@ export function skin(D, keep) {
   }
   const lines = L => { const o = { pos: [], nid: [], mir: [] }; for (const x of L) { o.pos.push(...P(x)); o.nid.push(x); o.mir.push(mirror[x]); } return o; };
   const inner = [], cutL = [], cutR = []; for (let i = 0; i < feat.length; i += 3) (feat[i + 2] === 1 ? cutL : feat[i + 2] ? cutR : inner).push(feat[i], feat[i + 1]);
-  return { pos, nr, nid, mir, idx, idxL, idxR, mesh: lines(mesh), feat: lines(inner), cutL: lines(cutL), cutR: lines(cutR), faces: quads.length };
+  return { pos, nr, nid, mir, idx, idxL, idxR, idxS, mesh: lines(mesh), feat: lines(inner), cutL: lines(cutL), cutR: lines(cutR), faces: quads.length };
 }

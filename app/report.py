@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import LinearSegmentedColormap, Normalize
-import evidence, fields, gear, ranges
+import drawing, evidence, fields, gear, ranges, section
 from ui import label_note, mesh_rows, sg, warn_note
 
 BLUE, ORANGE, GREY, INK = "#1f6fcc", "#c2540a", "#7d8791", "#1a2129"
@@ -62,6 +62,10 @@ def figures(run, rows):
         for k, n, c, mk in (("root", "Root", BLUE, "o"), ("flank", "Flank", ORANGE, "s")):
             i = z[f"line_{k}_d"] <= d; ax[0].plot(z[f"line_{k}_d"][i], z[f"line_{k}_HV"][i], c=c, marker=mk, ms=3, lw=1.4, label=n); ax[1].plot(z["z"], z["depth_" + k], c=c, marker=mk, ms=3, lw=1.4)
         ax[0].axhline(lim, color=GREY, lw=1, ls="--"); ax[0].set(xlabel="Depth (mm)", ylabel="Hardness (HV)", title=f"Hardness at mid height (dashed: {lim} HV)"); ax[1].set(xlabel="Distance from the scan start (mm)", ylabel="Hardened depth (mm)", title=f"Hardened depth along the tooth"); ax[1].set_ylim(0); fig.legend(*ax[0].get_legend_handles_labels(), loc="outside lower center", ncols=2); out["hardness"] = fig
+        q = section.load(run); fig, ax = plt.subplots(1, 2, figsize=(6.9, 2.5), layout="constrained")
+        for k, n, c, mk in (("root", "Root surface", ORANGE, "o"), ("sub", f"{q['below']:.1f} mm below the root", BLUE, "s"), ("flank", "Flank surface", GREY, "^")):
+            for a, v in zip(ax, ("HV", "Tmax")): a.plot(q["x"], q[k][v], c=c, marker=mk, ms=3, lw=1.4, label=n)
+        ax[0].axhline(lim, color=GREY, lw=1, ls="--"); ax[0].set(xlabel="Distance from the scan start (mm)", ylabel="Hardness (HV)", title=f"Hardness along the gear (dashed: {lim} HV)"); ax[1].set(xlabel="Distance from the scan start (mm)", ylabel="Peak temperature (°C)", title="Peak temperature along the gear"); fig.legend(*ax[0].get_legend_handles_labels(), loc="outside lower center", ncols=3); out["along"] = fig
         if rows:
             fig, ax = plt.subplots(1, 2, figsize=(6.9, 2.6), layout="constrained"); ax[0].plot(z["angle"], z["dia_DL"] * 1e3, c=BLUE, lw=1.4); ax[0].margins(y=.15); ax[0].set(xlabel="Angle from the first gap (°)", ylabel="Change of DL (µm)", title="Raceway diameter around the gear", xticks=[0, 90, 180, 270, 360])
             for k, n, c, ls in (("lead_left", "Left flank", BLUE, "-"), ("lead_right", "Right flank", ORANGE, "--")): ax[1].plot(z["lead_z"], z[k] * 1e3, c=c, ls=ls, lw=1.4, label=n)
@@ -71,12 +75,12 @@ def figures(run, rows):
 
 def pdf(run, path, info=None, margin=1.0):
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle as PS
     from reportlab.lib.units import mm
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from reportlab.platypus import CondPageBreak, Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import BaseDocTemplate, CondPageBreak, Frame, Image, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
     from xml.sax.saxutils import escape as E
     D = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
     for n, f in (("DV", "DejaVuSans.ttf"), ("DVB", "DejaVuSans-Bold.ttf")): pdfmetrics.registerFont(TTFont(n, str(D / f)))
@@ -103,8 +107,10 @@ def pdf(run, path, info=None, margin=1.0):
     if full: el += [Spacer(1, 6), tab(["Distortion caused by it", "Change (mm)", "Range (mm)"], [[q["label"], sg(q["value"]), f"{sg(q['lo'])} to {sg(q['hi'])}"] for q in main], [.5, .2, .3], (1, 2))]
     if not run["pictures"]: el += [Spacer(1, 6), KeepTogether([fig(still(run), W * .92), P("Hardness on three teeth, cut a little behind the scan start.", S)])]
     el += [KeepTogether([P("Heating and hardening", H), fig(F["heat"])]), Spacer(1, 4), fig(F["hardness"])]
+    sec = section.load(run); el += [KeepTogether([P("Along the gear, from the scan start to the scan end", H), P(f"Section through the middle of a tooth gap. The top edge is the surface of the tooth root. White line: hardened depth at {sec['limit']:g} HV.", S), fig(section.figure(sec, size=(8.6, 2.75)))]), Spacer(1, 4), fig(F["along"]), Spacer(1, 4)] + ([tab(["Length along the gear", "Value (mm)", "Meaning"], [[q, f"{v:.2f}" if "depth" in q else f"{v:.0f}", w] for q, v, w in section.rows(sec)], [.34, .16, .5], (1,))] if sec["zone"] else [])
+    LA = landscape(A4); sheet = Image(io.BytesIO(drawing.save(drawing.of_run(run, sec), "png", 220)), LA[0] - 20 * mm, (LA[0] - 20 * mm) * 297 / 420); el += [NextPageTemplate("wide"), PageBreak(), sheet, NextPageTemplate("tall")] + ([] if full else [PageBreak()])
     if full:
-        el += [PageBreak(), P("Distortion caused by the hardening", H), P("Only the teeth are heat treated. They grow and pull on the untreated steel behind them, which moves with them. After minus before, part free at 20 °C. " + (f"Ranges: 90 % range of uncertain inputs from {E(src)}, plus the error of the mesh. " + ("" if c.get("calibration") else "Errors of the model itself are not included, so the true spread is wider.") + ranges.NOTE)), Spacer(1, 4), fig(F["changes"]), Spacer(1, 6), *(x for part, name in (("gear", "Gear"), ("body", "Steel behind the gear, not heat treated")) for x in (CondPageBreak(45 * mm), P(f"<b>{name}</b>"), Spacer(1, 2), tab(["Quantity", "Result (mm)", "From", "To", "Meaning"], [[q["label"], sg(q["value"]), sg(q["lo"]), sg(q["hi"]), q["note"]] for q in rows if q["part"] == part], [.36, .12, .11, .11, .30], (1, 2, 3)), Spacer(1, 5))), Spacer(1, 6), fig(F["around"])]
+        el += [PageBreak(), P("Distortion caused by the hardening", H), P("Only the teeth are heat treated. They grow and pull on the untreated steel behind them, which moves with them. After minus before, part free at 20 °C. " + (f"Ranges: 90 % range of uncertain inputs from {E(src)}, plus the error of the mesh. " + ("" if c.get("calibration") else "Errors of the model itself are not included, so the true spread is wider.") + ranges.NOTE)), Spacer(1, 4), fig(F["changes"]), Spacer(1, 6), *(x for part, name in (("gear", "Gear"), ("body", "Steel behind the gear, not heat treated")) for x in (CondPageBreak(45 * mm), P(f"<b>{name}</b>"), Spacer(1, 2), tab(["Quantity", "Result (mm)", "From", "To", "Meaning"], [[q["label"], sg(q["value"]), sg(q["lo"]), sg(q["hi"]), q["note"]] for q in rows if q["part"] == part], [.36, .12, .11, .11, .30], (1, 2, 3)), Spacer(1, 5))), Spacer(1, 6), fig(F["around"], W * .9)]
         al = ranges.allowance(rows, margin); el.append(KeepTogether([P("Machining allowance", H), tab(["Surface", "Stock (mm)", "Where"], [[q["place"], f"{q['stock']:.3f}", q["side"]] for q in al], [.5, .2, .3], (1,)), Spacer(1, 3), P(f"Diameters, per side: half of the largest size change, plus half of the largest ovality, plus a quarter of the largest taper. Faces: the largest flatness error. Safety factor {margin:g}. " + ("Not for release before calibration." if "ncalibrated" in lab else ""), S)]))
     for q in run["pictures"]:
         from PIL import Image as I
@@ -117,8 +123,8 @@ def pdf(run, path, info=None, margin=1.0):
     el += [PageBreak(), P("Evidence", H), P("What each result rests on. Links open the source. “Own assumption” means that there is no source. Most standards were read only in their free preview or catalogue pages.", S), Spacer(1, 4), tab(["Group", "Calculation", "Basis", "Source", "Remark"], ev, [.12, .16, .12, .3, .3]), Spacer(1, 6), P("Material values and their sources", H), P("Published: from the cited source for this grade. Estimated: calculated with a cited formula. Unverified: borrowed from another steel or assumed. User input: changed in this design.", S), Spacer(1, 4)]
     val = lambda q: (q["value"][:110] + " …") if len(q["value"]) > 110 else q["value"]; el.append(tab(["Property", "Value", "Status", "Source"], [[q["property"].replace("_", " "), f"{val(q)} {q['unit']}", q["status"], q["source"]] for q in res["material"]], [.2, .38, .13, .29]))
 
-    def foot(cv, d): cv.saveState(); cv.setFont("DV", 7.2); cv.setFillColor(colors.HexColor("#55606b")); cv.drawString(18 * mm, 10 * mm, f"{c['title']}   {lab}"); cv.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {d.page}"); cv.restoreState()
-    SimpleDocTemplate(str(path), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=18 * mm, title=c["title"], author=info.get("author", "")).build(el, onFirstPage=foot, onLaterPages=foot); return path
+    def foot(cv, d): cv.saveState(); cv.setFont("DV", 7.2); cv.setFillColor(colors.HexColor("#55606b")); cv.drawString(18 * mm, 10 * mm, f"{c['title']}   {lab}"); cv.drawRightString(d.pageTemplate.pagesize[0] - 18 * mm, 10 * mm, f"Page {d.page}"); cv.restoreState()
+    BaseDocTemplate(str(path), pagesize=A4, title=c["title"], author=info.get("author", ""), pageTemplates=[PageTemplate("tall", [Frame(18 * mm, 18 * mm, W, A4[1] - 34 * mm, 0, 0, 0, 0)], onPage=foot, pagesize=A4), PageTemplate("wide", [Frame(10 * mm, 12 * mm, LA[0] - 20 * mm, LA[1] - 14 * mm, 0, 0, 0, 0)], onPage=foot, pagesize=LA)]).build(el); return path
 
 
 def excel(run, path, info=None, margin=1.0):
@@ -161,6 +167,8 @@ def excel(run, path, info=None, margin=1.0):
         d = [k for k in z if k.startswith("dia_")]; n = len(z["angle"]); ws = sheet("By tooth", ["Tooth", "Angle (°)"] + [f"{k[4:]} (mm)".replace("root", "Tooth root") for k in d] + ["Pitch, left flank (mm)", "Pitch, right flank (mm)", "Tooth thickness (mm)"], [[i + 1, z["angle"][i]] + [z[k][i] for k in d] + [z["pitch_left"][i], z["pitch_right"][i], z["thickness"][i]] for i in range(n)], [9, 11] + [14] * (len(d) + 3), {2: "0.0", **{j: "+0.0000;-0.0000;0.0000" for j in range(3, 6 + len(d))}}); chart(ws, 2, [3 + d.index("dia_DL")], n, f"{L(len(d) + 7)}4", "Change of the raceway diameter around the gear", "Angle (°)", "mm")
     n = len(z["z"]); ws = sheet("Hardened depth", ["Distance from the scan start (mm)", "Root (mm)", "Flank (mm)"], np.c_[z["z"], z["depth_root"], z["depth_flank"]].tolist(), [20, 14, 14], {1: "0.0", 2: "0.00", 3: "0.00"}); chart(ws, 1, [2, 3], n, "F4", f"Hardened depth at {lim} HV", "Distance (mm)", "mm")
     n = max(len(z["line_root_d"]), len(z["line_flank_d"])); g = lambda a, i: a[i] if i < len(a) else None; sheet("Hardness", ["Depth, root (mm)", "Root (HV)", "Depth, flank (mm)", "Flank (HV)"], [[g(z[k], i) for k in ("line_root_d", "line_root_HV", "line_flank_d", "line_flank_HV")] for i in range(n)], [18, 14, 18, 14], {1: "0.00", 2: "0", 3: "0.00", 4: "0"})
+    q = section.load(run); ws = sheet("Along the gear", ["Distance from the scan start (mm)", "Root surface (HV)", f"{q['below']:.1f} mm below root (HV)", "Flank surface (HV)", "Root surface, peak (°C)", f"{q['below']:.1f} mm below root, peak (°C)", "Flank surface, peak (°C)"], np.c_[q["x"], *(q[a][b] for b in ("HV", "Tmax") for a in ("root", "sub", "flank"))].tolist(), [20] + [16] * 6, {1: "0.0", **{j: "0" for j in range(2, 8)}}); chart(ws, 1, [2, 3, 4], len(q["x"]), "I4", "Hardness along the gear", "Distance (mm)", "HV"); chart(ws, 1, [5, 6, 7], len(q["x"]), "I22", "Peak temperature along the gear", "Distance (mm)", "°C")
+    n0 = len(q["x"]) + 7; [[put(ws, n0 + i, j, v if j != 2 else round(v, 2)) for j, v in enumerate(w, 1)] for i, w in enumerate(section.rows(q))]
     k = ["root", "flank", "4 mm below root", "neighbour flank"]; ws = sheet("Temperature", ["Time (s)", "Root (°C)", "Flank (°C)", "4 mm below root (°C)", "Next gap (°C)", "Power in the steel (kW)"], [[z["t"][i]] + [z["probe_" + q][i] for q in k] + [z["P"][i] / 1e3] for i in range(len(z["t"]))], [12, 14, 14, 20, 16, 22], {1: "0.0", **{j: "0.0" for j in range(2, 7)}}); chart(ws, 1, [2, 3, 4, 5], len(z["t"]), "H4", "Temperature at mid height", "Time (s)", "°C")
     sheet("Inputs", ["Group", "Input", "Value", "Unit"], [list(q) for q in inputs(run)], [20, 42, 26, 12])
     for q in wb["Inputs"]["C"]: q.alignment = Alignment(horizontal="right")

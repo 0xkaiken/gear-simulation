@@ -600,26 +600,10 @@
  },
  {
   "group": "Mesh and accuracy",
-  "what": "Only hexahedra",
-  "formula": "",
-  "used_for": "Cells of the heat and stress model",
-  "code": "geometry.py: build_mesh",
-  "basis": "own assumption",
-  "sources": [
-   {
-    "cite": "Schneider, Hu, Gao et al. (2022), A Large-Scale Comparison of Tetrahedral and Hexahedral Elements for Solving Elliptic PDEs with the Finite Element Method, ACM Transactions on Graphics",
-    "url": "https://doi.org/10.1145/3508372",
-    "checked": "record only"
-   }
-  ],
-  "note": "Required for this tool. The paper compares hexahedra and tetrahedra in detail; it is listed for reference and no value is taken from it."
- },
- {
-  "group": "Mesh and accuracy",
   "what": "Limits for cell shape",
   "formula": "aspect ratio 1 to 4 and scaled Jacobian 0.5 to 1 are called acceptable",
   "used_for": "Judging the mesh",
-  "code": "geometry.py: quality_summary",
+  "code": "geometry.py: build_mesh, quality_summary",
   "basis": "published",
   "sources": [
    {
@@ -631,9 +615,14 @@
     "cite": "Knupp (2001), Algebraic Mesh Quality Metrics, SIAM Journal on Scientific Computing",
     "url": "https://doi.org/10.1137/S1064827500371499",
     "checked": "record only"
+   },
+   {
+    "cite": "Schneider, Hu, Gao et al. (2022), A Large-Scale Comparison of Tetrahedral and Hexahedral Elements for Solving Elliptic PDEs with the Finite Element Method, ACM Transactions on Graphics",
+    "url": "https://doi.org/10.1145/3508372",
+    "checked": "record only"
    }
   ],
-  "note": "Eight test gears, mesh 2 to 4: at least 96 % of the cells have an aspect ratio up to 4, the worst 4.8. At most 0.15 % of the cells fall below 0.5 in scaled Jacobian (worst 0.21); they lie where the tooth gap meets a flange."
+  "note": "The mesh has hexahedra only; that is a requirement for this tool, not an assumption. The third source compares hexahedra and tetrahedra. Eight test gears, mesh 2 to 4: at least 96 % of the cells have an aspect ratio up to 4, the worst 4.8. At most 0.15 % of the cells fall below 0.5 in scaled Jacobian (worst 0.21); they lie where the tooth gap meets a flange."
  },
  {
   "group": "Mesh and accuracy",

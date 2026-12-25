@@ -15,6 +15,8 @@ Only the gear is heat treated: the tooth gap down to the tooth root. The steel b
 - `runs/`: one folder per run with inputs (`case.json`), results (`results.json`) and the 3D data (`view.bin`).
 - `presets/`: saved designs. `rings/`: measured parts.
 - `app/evidence.py`, `app/evidence_solver.json`: the entries of the Evidence page.
+- `app/section.py`: the section along the gear, from the scan start to the scan end, with the hardened length.
+- `app/drawing.py`: the dimensioned A3 drawing, made from the entered values.
 - `app/viewer_src/`: source of the 3D view. To rebuild: `npm install`, then `npm run build`.
 
 ## How the ranges are made

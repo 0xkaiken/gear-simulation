@@ -29,7 +29,10 @@ presets/*
 app/viewer/data/
 
 # Drawings
-drawing.*
+drawing.png
+drawing.jp*g
+drawing.pdf
+drawing.svg
 *.dwg
 *.dxf
 *.step

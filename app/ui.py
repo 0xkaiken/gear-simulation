@@ -13,8 +13,8 @@ BLUE, ORANGE, GREY = "#257de0", "#f47230", "#8a949e"
 KIND = {"heat": "One gap", "gear": "Hardening only", "ring": "Hardening and distortion"}
 
 
-def view3d(src, key, height=680, title="", label="", dims=None, limit=550, report=False):
-    return _view(src=src, title=title, label=label, dims=dims, limit=limit, height=height, report=report, key=key, default=None)
+def view3d(src, key, height=680, title="", label="", dims=None, limit=550, report=False, depth=0):
+    return _view(src=src, title=title, label=label, dims=dims, limit=limit, depth=depth, height=height, report=report, key=key, default=None)
 
 
 def sg(v, d=3): return ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):.{d}f}"
@@ -25,6 +25,25 @@ def preview(ring_json):
     import fields
     from ringsim.geometry import Ring
     return store.publish(fields.from_geometry(Ring(**json.loads(ring_json)), h=2.5))
+
+
+@st.cache_data(show_spinner=False, max_entries=20)
+def sheet(ring_json, title, steel, kind="png", dpi=130):
+    """Drawing of a gear that is not calculated yet."""
+    import drawing
+    return drawing.save(drawing.draw(json.loads(ring_json), title, steel=steel), kind, dpi)
+
+
+@st.cache_data(show_spinner=False, max_entries=20)
+def run_sheet(folder, stamp, kind="png", dpi=130):
+    """Drawing of a finished run with its hardened zone; stamp renews it when the run changes."""
+    import drawing
+    return drawing.save(drawing.of_run(store.load(Path(folder).name)), kind, dpi)
+
+
+def show_sheet(make, name, key):
+    st.image(make("png", 130), width="stretch"); c = st.columns([1.5, 1.3, 1.2])
+    c[0].download_button("Download PDF (A3)", make("pdf", 150), f"{name}_drawing.pdf", key=key + "p", width="stretch", icon=":material/download:", on_click="ignore"); c[1].download_button("Download SVG", make("svg", 150), f"{name}_drawing.svg", key=key + "s", width="stretch", icon=":material/download:", on_click="ignore")
 
 
 def dims_of(run, rows):

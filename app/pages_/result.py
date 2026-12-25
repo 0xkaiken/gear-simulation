@@ -3,7 +3,7 @@ import time
 import numpy as np
 import pandas as pd
 import streamlit as st
-import ranges, store, ui
+import ranges, section, store, ui
 
 S = st.session_state; allr = store.runs()
 if not allr: st.info("Nothing calculated yet. Go to Design and start a run."); st.stop()
@@ -32,24 +32,35 @@ run = store.load(S.run); res, c, z, kp = run["res"], run["case"], run["series"],
 rows, src = ranges.add(run) if full else ([], "")
 bad = [w for w in res["warnings"] if w.startswith("NOT USABLE")]
 if bad: st.error(bad[0])
-pic = ui.view3d(store.publish(run["folder"] / "view.bin"), "ring", 700, c["title"], label, ui.dims_of(run, rows) if full else None, lim, True)
+pic = ui.view3d(store.publish(run["folder"] / "view.bin"), "ring", 700, c["title"], label, ui.dims_of(run, rows) if full else None, lim, True, kp["depth_root"])
 if pic and S.get("pic") != pic["id"]: S.pic = pic["id"]; store.add_picture(S.run, pic["png"], pic["caption"], pic["id"]); st.toast("Picture added to the report")
 st.markdown(f"**{label}.** {('Reason: ' + why + '. ') if why else ''}")
 
 get = lambda s: next((q for q in rows if q["name"].startswith(s)), None); k = st.columns(6); st.caption("Only the gear is heat treated: the tooth gap down to the tooth root. Depths and temperatures are at mid face width.")
 k[0].metric("Hardened depth, root", f"{kp['depth_root']:.1f} mm", help=f"Depth to {lim} HV"); k[1].metric("Hardened depth, flank", f"{kp['depth_flank']:.1f} mm", help=f"Depth to {lim} HV"); k[2].metric("Surface hardness, root / flank", f"{kp['HV_root']:.0f} / {kp['HV_flank']:.0f} HV"); k[3].metric("Peak temperature", f"{kp['T_peak']:.0f} °C"); k[4].metric("Power at the coil", f"{kp['P_min']:.0f} to {kp['P_max']:.0f} kW"); k[5].metric("Next gap reaches", f"{kp['T_next']:.0f} °C", help="A hardened flank is tempered above about 200 °C")
 
-tabs = st.tabs(["Hardness", "Temperature", "Warnings and checks"])
+tabs = st.tabs(["Along the gear", "Below the surface", "Temperature", "Drawing with dimensions", "Warnings and checks"])
 with tabs[0]:
-    a, b = st.columns(2, gap="large"); n = ["Root", "Flank at the pitch circle"]
-    with a: st.subheader("Hardness below the surface, mid height"); d = max(8, 2.5 * max(kp["depth_root"], kp["depth_flank"])); df = pd.concat([pd.DataFrame(dict(t=z[f"line_{q}_d"], v=z[f"line_{q}_HV"], s=t_)) for q, t_ in zip(("root", "flank"), n)]); st.altair_chart(ui.lines(df[df.t <= d], "t", "v", "s", "Depth (mm)", "Hardness (HV)", n, [ui.BLUE, ui.ORANGE], 340), width="stretch")
-    with b: st.subheader(f"Hardened depth along the tooth, {lim} HV"); st.altair_chart(ui.lines(pd.concat([pd.DataFrame(dict(t=z["z"], v=z[f"depth_{q}"], s=t_)) for q, t_ in zip(("root", "flank"), n)]), "t", "v", "s", "Distance from the scan start (mm)", "Hardened depth (mm)", n, [ui.BLUE, ui.ORANGE], 340, True), width="stretch")
+    sec = section.load(run); st.subheader("Section along the gear, from the scan start to the scan end"); st.caption("Cut through the middle of a tooth gap, seen from the side. The top edge is the surface of the tooth root, and the steel lies below it.")
+    a, b = st.columns([3, 1], vertical_alignment="bottom"); show = a.segmented_control("Show", [q for q in section.MAPS if q in sec["v"]], default="HV", format_func=lambda q: section.MAPS[q][0], key="secmap", label_visibility="collapsed") or "HV"; grid = b.toggle("Mesh lines", key="secmesh")
+    st.pyplot(section.figure(sec, show, mesh=grid), width="stretch"); st.caption(f"{'Black' if show in ('hoop', 'axial') else 'White'} line: hardened depth at {lim} HV. It is read with the peak temperature, which is more exact than the colours between two mesh points. The mesh layers are {sec['step']:g} mm apart along the gear, so the ends of the hardened length are known to about that.")
+    n = ["Root", f"{sec['below']:.1f} mm below", "Flank"]; along = lambda q: pd.concat([pd.DataFrame(dict(t=sec["x"], v=sec[p][q], s=t_)) for p, t_ in zip(("root", "sub", "flank"), n)]); cols = [ui.ORANGE, ui.BLUE, ui.GREY]; xt = "Distance from the scan start (mm)"
+    a, b, d = st.columns(3, gap="large")
+    with a: st.subheader("Hardness"); st.altair_chart(ui.lines(along("HV"), "t", "v", "s", xt, "Hardness (HV)", n, cols, 300), width="stretch")
+    with b: st.subheader("Peak temperature"); st.altair_chart(ui.lines(along("Tmax"), "t", "v", "s", xt, "Peak temperature (°C)", n, cols, 300), width="stretch")
+    with d: st.subheader(f"Hardened depth, {lim} HV"); m = ["Root", "Flank at the pitch circle"]; st.altair_chart(ui.lines(pd.concat([pd.DataFrame(dict(t=z["z"] - z["z"][0], v=z[f"depth_{q}"], s=t_)) for q, t_ in zip(("root", "flank"), m)]), "t", "v", "s", xt, "Hardened depth (mm)", m, [ui.ORANGE, ui.GREY], 300, True), width="stretch")
+    st.dataframe(pd.DataFrame([(q, f"{v:.2f}" if "depth" in q else f"{v:.0f}", w) for q, v, w in section.rows(sec)], columns=["Length", "Value (mm)", "Meaning"]), hide_index=True, width="stretch")
 with tabs[1]:
+    n = ["Root", "Flank at the pitch circle"]; st.subheader("Hardness below the surface, mid height"); d = max(8, 2.5 * max(kp["depth_root"], kp["depth_flank"])); df = pd.concat([pd.DataFrame(dict(t=z[f"line_{q}_d"], v=z[f"line_{q}_HV"], s=t_)) for q, t_ in zip(("root", "flank"), n)]); st.altair_chart(ui.lines(df[df.t <= d], "t", "v", "s", "Depth (mm)", "Hardness (HV)", n, [ui.BLUE, ui.ORANGE], 340), width="stretch")
+with tabs[2]:
     N = {"root": "Root surface", "flank": "Flank surface", "2 mm below root": "2 mm below the root", "4 mm below root": "4 mm below the root", "8 mm below root": "8 mm below the root", "neighbour flank": "Flank of the next gap"}; cols = ["#0b4fa0", ui.ORANGE, "#3f8fe0", "#7db4ec", "#b3d2f3", ui.GREY]
     a, b = st.columns([1.6, 1], gap="large"); i = np.unique(np.linspace(0, len(z["t"]) - 1, 260).astype(int)); df = pd.concat([pd.DataFrame(dict(t=z["t"][i], v=z["probe_" + q][i], s=n)) for q, n in N.items()])
     with a: st.subheader("Temperature at mid height"); st.altair_chart(ui.lines(df, "t", "v", "s", "Time (s)", "Temperature (°C)", list(N.values()), cols, 360), width="stretch")
     with b: st.subheader("Power at the coil"); on = z["P"] > 0; st.altair_chart(ui.lines(pd.DataFrame(dict(t=z["t"][on], v=z["P"][on] / 1e3 / c["process"]["efficiency"], s="Power at the coil")), "t", "v", "s", "Time (s)", "Power (kW)", ["Power at the coil"], [ui.BLUE], 360, True), width="stretch")
-with tabs[2]:
+with tabs[3]:
+    st.caption("Drawn from the values entered for this design, with the calculated hardened zone in orange. All sizes in mm.")
+    ui.show_sheet(lambda k, d: ui.run_sheet(str(run["folder"]), (run["folder"] / "view.bin").stat().st_mtime, k, d), store.slug(c["title"]), "rsheet")
+with tabs[4]:
     for w in res["warnings"]: st.warning(w + ui.warn_note(w))
     if not res["warnings"]: st.success("No warnings.")
     h = c["ring_mesh"]["h"]; chk = [("Energy balance of the heat calculation", f"{abs(kp['energy_error']):.2f} % error", "limit 1 %"), ("Mesh", f"{h:g}, {res['nodes']:,} nodes per tooth pitch, all cells hexahedral", "smaller is finer"), *ui.mesh_rows(res.get("quality")), ("Calculation time", f"{res['wall'] / 60:.1f} min", "")]

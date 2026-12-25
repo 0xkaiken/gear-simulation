@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 ROOT = Path(__file__).resolve().parent.parent; sys.path[:0] = [str(ROOT / "app"), str(ROOT)]
 pytest.importorskip("streamlit"); pytest.importorskip("reportlab")
-import evidence, fields, gear, ranges, report, store, worker
+import drawing, evidence, fields, gear, ranges, report, section, store, worker
 from ringsim.geometry import Ring
 
 
@@ -38,6 +38,26 @@ def test_ranges_hold_the_result(run):
     n = "C, tooth-tip diameter of the bore gear: mean change"; f = "Flatness of the upper face"
     assert 0 < ranges.mesh_error(f, 2)[0] < ranges.mesh_error(f, 3)[0] < ranges.mesh_error(f, 3.5)[0] < ranges.mesh_error(f, 6)[0]; assert ranges.mesh_error("De, flange outer diameter: mean change", 4, "De") == ranges.mesh_error(n, 4)
     q = next(q for q in rows if q["name"] == n); c, s = ranges.mesh_error(n, 5); assert q["fine"] == pytest.approx(q["value"] * (1 + c)); assert q["fine"] - q["lo"] == pytest.approx(abs(q["fine"]) * (ranges.REF["relative"][n] ** 2 + s ** 2) ** .5)
+
+
+def test_section_along_the_gear(run):
+    """The section holds the values of the mesh nodes, runs over the whole face width and gives the depth of the Result page."""
+    s = section.load(run); g = gear.from_ring(run["case"]["ring"]); assert s["x"][0] == pytest.approx(0, abs=1e-4) and s["x"][-1] == pytest.approx(g["face"], abs=1e-3); assert s["root"]["Tmax"].max() == pytest.approx(run["res"]["key"]["T_peak"], rel=.05)
+    q = s["nx"][s["faces"]], s["nd"][s["faces"]]; area = .5 * np.abs((q[0][:, 2] - q[0][:, 0]) * (q[1][:, 3] - q[1][:, 1]) - (q[0][:, 3] - q[0][:, 1]) * (q[1][:, 2] - q[1][:, 0])).sum(); assert area == pytest.approx(s["length"] * s["nd"][s["faces"]].max(), rel=1e-3)     # the cells fill the section without gaps
+    z = run["series"]; assert np.interp(s["length"] / 2, s["x"], s["depth"]) == pytest.approx(np.interp(s["length"] / 2, z["z"] - z["z"][0], z["depth_root"]), abs=.05); a, b = s["zone"]; assert 0 <= a < b <= s["length"]; assert section.rows(s)[1][1] == pytest.approx(b - a)
+    for k in s["v"]: section.figure(s, k, mesh=True).clf()
+
+
+def test_hardened_length():
+    x = np.array([0., 10, 20, 30]); assert section.zone(x, np.array([300., 700, 700, 300]), 500) == (5, 25); assert section.zone(x, np.array([700.] * 4), 500) == (0, 30); assert section.zone(x, np.array([300.] * 4), 500) is None
+
+
+@pytest.mark.parametrize("kind", list(gear.KINDS))
+def test_drawing_shows_the_entered_sizes(kind, run):
+    g = dict(gear.START[kind], kind=kind, pressure_angle=20.0, addendum=1.0, dedendum=1.25, fillet=.38, face=43.0); f = drawing.draw(gear.to_ring(g), "Şöğüt"); t = [q.get_text() for q in f.axes[0].texts]; tip, root = gear.radii(g["module"], g["teeth"], kind == "C")
+    for v in (43, g["shoulder"], 43 + g["shoulder"], g["wall"], g["depth"], abs(tip - root)): assert drawing.f_(v) in t, v
+    for v in (2 * tip, 2 * root): assert "⌀" + drawing.f_(v) in t
+    if kind == "C": assert drawing.save(drawing.of_run(run), "pdf")[:4] == b"%PDF" and "Result status: Uncalibrated, trend only" in [q.get_text() for q in drawing.of_run(run).axes[0].texts]
 
 
 def test_reports(run, tmp_path):

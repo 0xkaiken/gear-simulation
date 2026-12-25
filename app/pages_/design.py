@@ -174,7 +174,10 @@ except (ValueError, TypeError, KeyError, RuntimeError) as e: problem = str(e)
 with right:
     if problem: st.error(f"This design can't be calculated yet. {problem}")
     else:
-        try: ui.view3d(ui.preview(json.dumps(c["ring"], sort_keys=True)), "preview", 560, c["title"], "Geometry only, nothing calculated yet")
+        rj = json.dumps(c["ring"], sort_keys=True); how = st.segmented_control("View", ["3D view", "Drawing with dimensions"], default="3D view", key="how", label_visibility="collapsed")
+        try:
+            if how == "Drawing with dimensions": ui.show_sheet(lambda k, d: ui.sheet(rj, c["title"], c["material"]["name"], k, d), store.slug(c["title"]), "sheet")
+            else: ui.view3d(ui.preview(rj), "preview", 560, c["title"], "Geometry only, nothing calculated yet")
         except Exception as e: problem = str(e); st.error(f"This gear can't be meshed. {e}")
     if not problem:
         d = float(mat.skin_depth(900.0, 1e5, pr.frequency * 1e3)) * 1e3; th = abs(ring.DL / 2 - ring.r_root); k = st.columns(4); k[0].metric("Tooth tip diameter", f"{2 * ring.r_tip:.0f} mm"); k[1].metric("Tooth height", f"{abs(ring.r_tip - ring.r_root):.1f} mm"); k[2].metric("Skin depth at 900 °C", f"{d:.1f} mm"); t = pr.heat_up_time + pr.start_dwell + pr.end_dwell + max(0, (z1 - z0 - pr.coil_length)) / pr.scan_speed + pr.end_quench_delay + pr.end_quench_time; k[3].metric("Time for all gaps, about", f"{t * ring.teeth / 60:.0f} min")
