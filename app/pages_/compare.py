@@ -25,7 +25,7 @@ if sum(bool(q) for q in Q) > 1:
     st.dataframe(w.rename_axis("Quantity (mm)").reset_index(), hide_index=True, width="stretch", height=560, column_config={**{t: st.column_config.NumberColumn(format="%+.3f") for t in T}, **{f"{t[0]} against A (%)": st.column_config.NumberColumn(format="%+.0f") for t in T[1:]}})
     T = T0
 SKIP = gear.HIDDEN | {"bolt_holes", "bolt_hole_d", "hole_d", "h_ring", "tempering", "tempering_temperature", "tempering_time"}
-st.subheader("Inputs that differ"); flat = lambda c: {f"{s}: {k.replace('_', ' ')}": str(v) for s in ("process", "setup", "ring_mesh") for k, v in c[s].items() if k not in SKIP} | {f"gear: {n}": str(v) for n, v, _ in gear.rows(c["ring"])} | {"steel": c["material"]["name"], "steel values changed": ", ".join(c["material"].get("overrides") or {}) or "none"}
+st.subheader("Inputs that differ"); flat = lambda c: {f"{s}: {k.replace('_', ' ')}": str(v) for s in ("process", "setup", "ring_mesh") for k, v in c[s].items() if k not in SKIP and (k != "fixture_inplane" or "sector" in c)} | {f"gear: {n}": str(v) for n, v, _ in gear.rows(gear.dims(c))} | {"steel": c["material"]["name"], "steel values changed": ", ".join(c["material"].get("overrides") or {}) or "none"}
 F = [flat(r["case"]) for r in R]; diff = [dict(Input=k, **{t: f.get(k) for t, f in zip(T, F)}) for k in F[0] if len({f.get(k) for f in F}) > 1]
 if diff: st.dataframe(pd.DataFrame(diff), hide_index=True, width="stretch")
 else: st.write("None.")

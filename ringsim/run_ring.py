@@ -24,12 +24,12 @@ def run_ring(case, out, verbose=True, plots=True, cal=None, spread=False, worker
     out = Path(out); out.mkdir(parents=True, exist_ok=True); case = add_setup(case)
     x = np.array(cal["x"]) if cal else np.zeros(len(NAMES)); ring, mat, pr, setup = apply(case, x); tag, why = label(case, cal, case["ring_mesh"])
     o = run_distortion(ring, mat, pr, setup, verbose=verbose, **case["ring_mesh"])
-    rows = table(o["measures"]); s = o["setup"]; pm = None
+    rows = table(o["measures"]); s = o["setup"]; pm = None; arc = "ends" in o
     if spread:
         pm = ranges([k for k, _, _ in rows], [v for _, v, _ in rows], slopes(Runner(out / "range_runs", workers), [case], COARSE)[0], cal)
-    lines = [f"RESULT: {tag.upper()}"] + [f"  because {q}" for q in why] + [f"ringsim {__version__}, material {mat.name}, gear on {ring.gear_location}, module {ring.module}, {ring.teeth} teeth",
-             f"Order of gaps: {s.order}; axial clamp stiffness {s.fixture_stiffness:.3g} N/m; tempering {'%g C, %g h' % (s.tempering_temperature, s.tempering_time) if s.tempering else 'none'}",
-             "", "Changes in mm, after minus before, ring free at 20 C:"]
+    lines = [f"RESULT: {tag.upper()}"] + [f"  because {q}" for q in why] + [f"ringsim {__version__}, material {mat.name}, " + (f"sector gear, teeth on the {ring.teeth_on}, module {ring.module}, {ring.arc_teeth} of {ring.teeth} teeth, {ring.angle:.1f} degrees" if arc else f"gear on {ring.gear_location}, module {ring.module}, {ring.teeth} teeth"),
+             f"Order of gaps: {s.order}; axial clamp stiffness {s.fixture_stiffness:.3g} N/m" + (f"; hold in the plane {s.fixture_inplane:.3g} N/m" if arc else "") + f"; tempering {'%g C, %g h' % (s.tempering_temperature, s.tempering_time) if s.tempering else 'none'}",
+             "", f"Changes in mm, after minus before, {'part' if arc else 'ring'} free at 20 C:"]
     lines += [f"- {k}: {v:+.3f}" + (f" \u00b1 {pm[i]:.3f}" if spread else "") + (f" ({n})" if n else "") for i, (k, v, n) in enumerate(rows)]
     if spread:
         lines.append("Range: 90 %, " + ("from the calibration and its error on rings left out" if cal else "only from uncertain inputs. It leaves out errors of the model itself, so the true spread is wider"))
@@ -40,9 +40,13 @@ def run_ring(case, out, verbose=True, plots=True, cal=None, spread=False, worker
         w = csv.writer(f); w.writerow([f"# {tag}"]); w.writerow(["quantity", "change_mm", "range_90_mm", "note"]); w.writerows([(k, round(v, 5), "" if pm is None else round(float(pm[i]), 5), n) for i, (k, v, n) in enumerate(rows)])
     M = o["measures"]; T = M["teeth"]
     with open(out / "ring_by_tooth.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f); w.writerow([f"# {tag}"]); d = M["diameters"]
-        w.writerow(["tooth", "angle_deg"] + [f"{k}_diameter_change_mm" for k in d] + ["pitch_change_left_mm", "pitch_change_right_mm", "tooth_thickness_change_mm"])
-        w.writerows([[i + 1] + [round(float(x), 5) for x in q] for i, q in enumerate(zip(M["angle_deg"], *[v["by_angle"] for v in d.values()], T["left"]["single_pitch"], T["right"]["single_pitch"], T["thickness"]))])
+        w = csv.writer(f); w.writerow([f"# {tag}"])
+        if arc:
+            w.writerow(["tooth", "angle_deg", "tip_to_back_change_mm", "root_to_back_change_mm", "pitch_to_next_left_mm", "pitch_to_next_right_mm", "tooth_thickness_change_mm"]); nx = lambda v: [*v, np.nan]; rf = lambda v: "" if np.isnan(v) else round(float(v), 5)
+            w.writerows([[i + 1] + [rf(x) for x in q] for i, q in enumerate(zip(M["angle_deg"], M["depth"]["tip"], M["depth"]["root"], nx(T["left"]["single_pitch"]), nx(T["right"]["single_pitch"]), T["thickness"]))])
+        d = {} if arc else M["diameters"]
+        if not arc: w.writerow(["tooth", "angle_deg"] + [f"{k}_diameter_change_mm" for k in d] + ["pitch_change_left_mm", "pitch_change_right_mm", "tooth_thickness_change_mm"])
+        if not arc: w.writerows([[i + 1] + [round(float(x), 5) for x in q] for i, q in enumerate(zip(M["angle_deg"], *[v["by_angle"] for v in d.values()], T["left"]["single_pitch"], T["right"]["single_pitch"], T["thickness"]))])
     if plots:
         save_all(view(o), out, tag)
     return o, lines
@@ -50,8 +54,9 @@ def run_ring(case, out, verbose=True, plots=True, cal=None, spread=False, worker
 
 def main(argv=None):
     a = argparse.ArgumentParser(); a.add_argument("case", nargs="?", default="case.json"); a.add_argument("--out", default="results_ring")
+    a.add_argument("--sector", action="store_true", help="when the case file does not exist yet, write one for a sector gear")
     a.add_argument("--calibration", help="calibration.json from the calibration step"); a.add_argument("--range", action="store_true", help="add a 90 %% range to every result (8 more coarse runs)")
-    a = a.parse_args(argv); p = Path(a.case); case = json.loads(p.read_text(encoding="utf-8")) if p.exists() else default_case()
+    a = a.parse_args(argv); p = Path(a.case); case = json.loads(p.read_text(encoding="utf-8")) if p.exists() else default_case(a.sector)
     if not p.exists() or "setup" not in case:
         p.write_text(json.dumps(add_setup(case), indent=2), encoding="utf-8"); print("Wrote ring settings to", p)
     import matplotlib; matplotlib.use("Agg")

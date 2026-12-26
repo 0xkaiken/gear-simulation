@@ -44,15 +44,7 @@ class Ring:
             raise ValueError(
                 f"Tip diameter from module and teeth is {2*self.r_tip:.1f} mm but "
                 f"{self.gear_location} is {want:.1f} mm. Change module, teeth or diameter.")
-        gap = 2 * gap_half_angle(self, np.array([self.r_tip, self.r_root])); tooth = 2 * np.pi / self.teeth - gap
-        if gap[1] <= 0 or tooth[0] <= 0:
-            raise ValueError(f"Profile shift {self.profile_shift:g} and tooth thinning {self.tooth_thinning:g} mm leave no "
-                             f"{'tooth gap at the root' if gap[1] <= 0 else 'tooth at the tip'}. Check their size and sign.")
-        if self.profile_shift or self.tooth_thinning:
-            try: gap_profile(self)
-            except ValueError:
-                raise ValueError(f"Profile shift {self.profile_shift:g} and tooth thinning {self.tooth_thinning:g} mm leave no room for "
-                                 "a rounded root. Check their size and sign, and set addendum and dedendum from the real tip and root.") from None
+        check_teeth(self)
 
     @property
     def internal(self): return self.gear_location == "C"
@@ -89,6 +81,71 @@ class Ring:
         return {"C": (False, True), "De": (False, False), "A": (True, False)}[self.gear_location]
 
     def as_dict(self): return asdict(self)
+
+
+def check_teeth(g):
+    """Refuse a profile shift or thinning that leaves no gap, no tooth or no room for the fillet."""
+    gap = 2 * gap_half_angle(g, np.array([g.r_tip, g.r_root])); tooth = 2 * np.pi / g.teeth - gap
+    if gap[1] <= 0 or tooth[0] <= 0:
+        raise ValueError(f"Profile shift {g.profile_shift:g} and tooth thinning {g.tooth_thinning:g} mm leave no "
+                         f"{'tooth gap at the root' if gap[1] <= 0 else 'tooth at the tip'}. Check their size and sign.")
+    if g.profile_shift or g.tooth_thinning:
+        try: gap_profile(g)
+        except ValueError:
+            raise ValueError(f"Profile shift {g.profile_shift:g} and tooth thinning {g.tooth_thinning:g} mm leave no room for "
+                             "a rounded root. Check their size and sign, and set addendum and dedendum from the real tip and root.") from None
+
+
+@dataclass
+class SectorGear:
+    """A separate arc-shaped part with teeth, a plain plate of constant thickness. Dimensions in mm.
+    Defaults are PLACEHOLDERS, not a product."""
+    teeth_on: str = "outside"    # outside or inside of the arc
+    module: float = 14.0
+    teeth: int = 60              # teeth of the full circle; module x teeth is the pitch diameter
+    arc_teeth: int = 12          # whole teeth that exist; arc_teeth + 1 gaps are hardened
+    face_width: float = 80.0
+    rim: float = 60.0            # steel behind the root circle
+    end_length: float = 50.0     # on the pitch circle from the middle of the end gap to the cut face; 0 = cut through the middle of the gap
+    pressure_angle: float = 20.0
+    addendum: float = 1.0        # x module
+    dedendum: float = 1.25       # x module
+    fillet: float = 0.38         # x module, reduced if the gap is too narrow
+    profile_shift: float = 0.0   # as in Ring
+    tooth_thinning: float = 0.0  # as in Ring
+
+    def __post_init__(self):
+        if self.teeth_on not in ("outside", "inside"):
+            raise ValueError("teeth_on must be outside or inside")
+        if not 2 <= self.arc_teeth <= self.teeth - 2:
+            raise ValueError(f"arc_teeth must be from 2 to {self.teeth - 2}, two fewer than the full circle.")
+        if self.face_width <= 0 or self.rim < self.module:
+            raise ValueError("The face width must be positive and the rim behind the teeth at least one module thick.")
+        if self.r_back <= 0:
+            raise ValueError("The rim is thicker than the radius of the root circle.")
+        if self.end_length and self.end_length < 0.6 * np.pi * self.module:
+            raise ValueError(f"end_length must be 0 or at least {0.6 * np.pi * self.module:.1f} mm (0.6 pitch), so that steel is left beside the end gap.")
+        if self.angle >= 350:
+            raise ValueError(f"The part would cover {self.angle:.0f} degrees. Its ends must stay apart: use 350 degrees or less.")
+        check_teeth(self)
+
+    internal = property(lambda self: self.teeth_on == "inside")
+    r_pitch, r_tip, r_root, r_base, thicker, gap_half_pitch = (getattr(Ring, k) for k in ("r_pitch", "r_tip", "r_root", "r_base", "thicker", "gap_half_pitch"))
+    r_back = property(lambda self: self.r_root + (self.rim if self.internal else -self.rim))
+    gear_location = property(lambda self: "arc")
+    height = property(lambda self: self.face_width)
+    DL = property(lambda self: 2 * self.r_back)
+    gear_zone = property(lambda self: (0.0, self.face_width))
+    blocked = property(lambda self: (False, False))
+    end_angle = property(lambda self: self.end_length / self.r_pitch)                    # rad
+    angle = property(lambda self: self.arc_teeth * 360 / self.teeth + 2 * np.degrees(self.end_angle))      # degrees, end to end
+
+    def as_dict(self): return asdict(self)
+
+
+def part_of(case):
+    """The part of a case file: a SectorGear when it has a block "sector", otherwise the Ring in the block "ring"."""
+    return SectorGear(**case["sector"]) if "sector" in case else Ring(**case["ring"])
 
 
 def _inv(a): return np.tan(a) - a
@@ -262,7 +319,9 @@ def build_mesh(ring, h=2.0, dz=1.0, first=0.27):
     tooth *= ((1 - f) + f * r_row / rr)[..., None]
     top = np.concatenate([rootA[:-1], tooth[0], mirror(rootA)[::-1][1:]])
     # body block
-    if ring.internal:
+    if ring.gear_location == "arc":
+        r_back, r_break = ring.r_back, None
+    elif ring.internal:
         r_back, r_break = ring.DL / 2 - 1.0, None
     else:
         r_back = ring.DL / 2 + 1.0
@@ -289,7 +348,7 @@ def build_mesh(ring, h=2.0, dz=1.0, first=0.27):
         b2 = fan(circ(r_break, even), r_back, even, even, np.repeat(v[:, None], ncol, 1), 1.0)
         body = np.concatenate([b1, b2[1:]]); k_break = len(b1) - 1
     # flange extension beyond the tooth tips, and gap infill at flange level
-    ext_r = {"C": ring.Di / 2, "A": ring.De / 2, "De": None}[ring.gear_location]
+    ext_r = {"C": ring.Di / 2, "A": ring.De / 2, "De": None}[ring.gear_location] if ring.gear_location != "arc" else None
     r_t = ring.r_tip
     tip_gapA = circ(r_t, np.linspace(0, 1, nA + 1) * np.arctan2(*flankA[-1]))
     left = circ(1, np.zeros(nJ + 1)) * (ring.r_root + (r_t - ring.r_root) * row / row[-1])[:, None]
@@ -308,8 +367,8 @@ def build_mesh(ring, h=2.0, dz=1.0, first=0.27):
     in_body = R < j_root
     in_tooth = (R >= j_root) & (R < j_tip) & (Cc >= nA) & (Cc < nA + nT)
     gear_cells = in_body | in_tooth
-    if ring.gear_location == "C":
-        other_cells = np.ones_like(gear_cells)              # flange, full plate
+    if ring.gear_location in ("C", "arc"):
+        other_cells = np.ones_like(gear_cells)              # flange, full plate; a sector gear has none
     elif ring.gear_location == "A":
         other_cells = np.ones_like(gear_cells)
     else:                                                    # body below the flange
@@ -317,7 +376,9 @@ def build_mesh(ring, h=2.0, dz=1.0, first=0.27):
     # layers
     z0, z1 = ring.gear_zone
     def zseg(a, b): return np.linspace(a, b, max(2, int(np.ceil((b - a) / dz))) + 1)
-    if ring.gear_location == "C":
+    if ring.gear_location == "arc":
+        z = zseg(z0, z1)
+    elif ring.gear_location == "C":
         z = np.concatenate([zseg(z0, z1), zseg(z1, ring.height)[1:]])
     elif ring.gear_location == "De":
         fine = zseg(z0, z1); L = ring.height - z1

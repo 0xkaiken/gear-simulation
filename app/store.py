@@ -130,5 +130,5 @@ def presets(): return {read(p)["preset"]: p for p in sorted(PRESETS.glob("*.json
 
 
 def save_preset(name, case):
-    c = {k: v for k, v in case.items() if k in ("ring", "process", "setup", "material", "hardness_limit_HV", "ring_mesh", "spread")}
+    c = {k: v for k, v in case.items() if not (k == "ring" and "sector" in case) and k in ("ring", "sector", "process", "setup", "material", "hardness_limit_HV", "ring_mesh", "spread")}
     (PRESETS / f"{slug(name)}.json").write_text(json.dumps(dict(c, preset=name), indent=1), encoding="utf-8")

@@ -23,8 +23,16 @@ def stl(b):
 def upright(V):
     """Turn the part so that its axis is z, starts at z = 0 and runs through the origin."""
     c = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); A = np.linalg.norm(c, axis=1); V, c, A = V[A > 1e-12], c[A > 1e-12], A[A > 1e-12]; n = c / A[:, None]
-    w, Q = np.linalg.eigh((n * A[:, None]).T @ n / A.sum()); k = 0 if w[1] - w[0] > w[2] - w[1] else 2; ax = Q[:, k]; ax = ax * np.sign(ax[np.abs(ax).argmax()]); e = np.eye(3)[np.abs(ax).argmin()]; x = np.cross(e, ax); x /= np.linalg.norm(x); R = np.stack([x, np.cross(ax, x), ax])
+    u, i = np.unique(np.round(n * np.where((n[:, :1] < 0) | ((n[:, :1] == 0) & (n[:, 1:2] < 0)), -1, 1), 3), axis=0, return_inverse=True); big = np.argsort(-np.bincount(i.ravel(), A))[:12]      # the flat ends are the largest flat faces or among them
+    def fits(k): q = np.abs(n @ (e := n[np.where(i.ravel() == k, A, 0).argmax()])); return A[(q > .9999) | (q < 2e-3)].sum(), e
+    ax = max((fits(k) for k in big), key=lambda q: q[0])[1]      # every face of a gear with straight teeth is parallel or square to the axis
+    ax = ax * np.sign(ax[np.abs(ax).argmax()]); e = np.eye(3)[np.abs(ax).argmin()]; x = np.cross(e, ax); x /= np.linalg.norm(x); R = np.stack([x, np.cross(ax, x), ax])
     V = V @ R.T; o = V.reshape(-1, 3).mean(0); W = V - o; vol = np.einsum("ij,ij->i", W[:, 0], np.cross(W[:, 1], W[:, 2])); mid = (vol[:, None] * W.sum(1) / 4).sum(0) / vol.sum() + o
+    n, A = n @ R.T, A * (np.abs(n @ ax) < 1e-3); c = mid[:2]; N = np.c_[n[:, 1], -n[:, 0]]; d = np.einsum("ij,ikj->ik", N, V[..., :2]); d = (d.max(1) + d.min(1)) / 2      # a gear with teeth on one side has its centre of mass off the axis: the normals of the round sides all meet on it
+    g = np.random.default_rng(1); q = np.flatnonzero(A > 0); i, j = g.choice(q, (2, 600), p=A[q] / A[q].sum()); k = N[i, 0] * N[j, 1] - N[i, 1] * N[j, 0]; i, j, k = i[abs(k) > .02], j[abs(k) > .02], k[abs(k) > .02]; tol = 2e-4 * np.ptp(V[..., 0]) + .02
+    C = np.c_[c, np.stack([d[i] * N[j, 1] - d[j] * N[i, 1], N[i, 0] * d[j] - N[j, 0] * d[i]]) / k].T; c = max(C, key=lambda c: A[q][np.abs(N[q] @ c - d[q]) < tol].sum())
+    for _ in range(12): e = np.abs(N @ c - d); w = A / (e ** 2 + tol ** 2); c = np.linalg.lstsq((N * w[:, None]).T @ N, N.T @ (w * d), rcond=None)[0]
+    if np.isfinite(c).all(): mid = np.r_[c, mid[2]]
     return V - [mid[0], mid[1], V[..., 2].min()], abs(vol.sum()) / 6
 
 
@@ -44,17 +52,50 @@ def edges(L):
 
 
 def teeth(r):
-    """(number, height, phase) of the repetition in a radius around the circle, or None."""
-    if not np.isfinite(r).all() or r.min() <= 0: return None
+    """(number, height, phase, None) of the repetition in a radius around the circle, or what sector finds."""
+    if not np.isfinite(r).all() or r.min() <= 0: return sector(r)
     h = np.percentile(r, 97) - np.percentile(r, 3); f = np.abs(np.fft.rfft(r - r.mean())); f[:6] = 0; z = int(f[:RAYS // 8].argmax())
     for d in (2, 3):                                      # a lower number that also repeats is the real one
         if z % d == 0 and f[z // d] > .25 * f[z]: z //= d
-    whole = np.sqrt((f[z::z] ** 2).sum() / max((f ** 2).sum(), 1e-30)); return (z, h, np.angle(np.fft.rfft(r)[z]) - z * np.pi / RAYS) if z >= 8 and whole > .9 and h > .002 * r.mean() else None
+    whole = np.sqrt((f[z::z] ** 2).sum() / max((f ** 2).sum(), 1e-30)); return (z, h, np.angle(np.fft.rfft(r)[z]) - z * np.pi / RAYS, None) if z >= 8 and whole > .9 and h > .002 * r.mean() else sector(r)
+
+
+def sector(r):
+    """Like teeth, for teeth on part of the circle. The last value describes the sector: number of teeth, angles of its first and last flank, largest
+    radius of the smooth part as seen by most rays (None if there is none), and the angles at which a separate piece starts and ends."""
+    full = np.isfinite(r) & (r > 0); st = 2 * np.pi / RAYS
+    if full.sum() < RAYS / 60: return None
+    ends = None; k0 = 0
+    if not full.all():                                    # a separate piece: begin in the empty space
+        off = np.flatnonzero(full & ~np.roll(full, 1)); last = np.flatnonzero(full & ~np.roll(full, -1))
+        if len(off) != 1: return None
+        k0 = off[0]; ends = (0.0, ((last[0] - off[0]) % RAYS + 1) * st)
+    q = np.roll(r, -k0); q = q[:int(round(ends[1] / st))] if ends else q; lo, hi = np.percentile(q, .3), np.percentile(q, 99.7); h = hi - lo; mid = (lo + hi) / 2
+    if h < .002 * mid: return None
+    if ends is None:                                      # begin in the middle of the longest stretch without a flank
+        c = np.flatnonzero((q > mid) != (np.roll(q, 1) > mid))
+        if len(c) < 6: return None
+        g = np.diff(np.r_[c, c[0] + RAYS]); s = int(g.argmax()); k0 = int(c[s] + g[s] // 2) % RAYS; q = np.roll(r, -k0)
+    up = q > mid; i = np.flatnonzero(up[1:] != up[:-1]); x = (i + (mid - q[i]) / (q[i + 1] - q[i]) + .5) * st; rise = up[i + 1]      # flanks: angle and direction
+    a, b = x[rise], x[~rise]
+    if min(len(a), len(b)) < 3: return None
+    d = np.r_[np.diff(a), np.diff(b)]; per = np.median(d)
+    if np.abs(d - per).max() > .03 * per: return None
+    per = float(np.mean([np.polyfit(np.arange(len(v)), v, 1)[0] for v in (a, b)])); z = 2 * np.pi / per
+    if z < 8 or abs(z - round(z)) > .12: return None
+    z = round(z); top = np.array([(u + b[b > u][0]) / 2 for u in a if (b > u).any() and b[b > u][0] - u < per]); at = float(np.angle(np.exp(1j * z * top).mean()) / z)
+    if ends is None and len(x) >= 2 * z: return None      # all the way round, but not a gear
+    rest = np.r_[q[:max(int(x[0] / st) - int(.6 * per / st), 0)], q[int(x[-1] / st) + int(.6 * per / st):]]; smooth = float(np.median(rest)) if len(rest) > .5 * per / st else None
+    return z, h, -z * (at + k0 * st), dict(rise=len(a), fall=len(b), first=bool(rise[0]), start=k0 * st, x0=float(x[0]), x1=float(x[-1]), smooth=smooth, ends=ends)
 
 
 def circle(r):
-    """Radius of a round side. The corners of the triangles lie on the circle and their edges inside it, so the largest value near the middle one counts."""
-    m = np.median(r); q = r[np.abs(r - m) < 1e-4 * abs(m) + .02] if np.isfinite(m) else [m]; return float(np.percentile(q, 99))
+    """Radius of a round side. The corners of the triangles lie on the circle and their edges inside it, by half a millimetre and more in a coarse STL
+    file, so the radius at the corners counts: the middle one of the local peaks near the middle value."""
+    r = r[np.isfinite(r)]
+    if not len(r): return float("nan")
+    m = np.median(r); q = r[(r >= np.roll(r, 1)) & (r >= np.roll(r, -1)) & (np.abs(r - m) < .007 * abs(m) + .02)]; return float(np.median(q)) if len(q) else float(m)
+
 
 def neat(v):
     """Circles come from flat triangles and are a few thousandths off: take the tenth when it is that near."""
@@ -68,15 +109,27 @@ def read(V):
     for a, b in zip(lev[:-1], lev[1:]):
         lo, hi = edges(cut(V, .5 * (a + b) + 1e-4 * (b - a))); slabs.append(dict(a=a, b=b, lo=lo, hi=hi, inner=teeth(lo), outer=teeth(hi)))
     cand = [(s[k][1] * (s["b"] - s["a"]), k, s) for s in slabs for k in ("inner", "outer") if s[k]]
-    if not cand: raise ValueError("No gear teeth were found in this part. It must be one part with all its teeth modelled, not a plain ring and not a single tooth.")
+    if not cand: raise ValueError("No gear teeth were found in this part. It must be one part with its teeth modelled, not a plain ring and not a single tooth. A sector needs at least three teeth.")
     _, side, g = max(cand, key=lambda q: q[0]); z = g[side][0]; key = "lo" if side == "inner" else "hi"; internal = side == "inner"; sg = 1 if internal else -1; i = j = slabs.index(g); like = lambda s: s[side] and s[side][0] == z and abs(s[side][1] - g[side][1]) < .1 * g[side][1]
     while i and like(slabs[i - 1]): i -= 1
     while j < len(slabs) - 1 and like(slabs[j + 1]): j += 1
     z0, z1 = slabs[i]["a"], slabs[j]["b"]; face = z1 - z0; e = [teeth(edges(cut(V, z0 + w * face))[0 if internal else 1]) for w in (.15, .85)]
     if all(e) and abs((e[1][2] - e[0][2] + np.pi) % (2 * np.pi) - np.pi) > .05: raise ValueError("The teeth are helical. This program calculates straight teeth only.")
     r = g[key]; t = (np.arange(RAYS) + .5) * 2 * np.pi / RAYS; per = 2 * np.pi / z; phase = (t + g[side][2] / z + (0 if internal else per / 2) + per / 2) % per - per / 2     # 0 in the middle of a gap: the largest radius of an internal gear, the smallest of an external one
-    got["teeth"] = z; why["teeth"] = "Counted around the circle"; q = np.sort(r); m = max(RAYS // 200, 5); lowr, topr = np.median(q[:4 * m]), np.median(q[-4 * m:]); rt, rr = (lowr, topr) if internal else (topr, lowr); a = np.abs(phase); depth = abs(rr - rt)
-    w = (np.abs(r - rt) > .12 * depth) & (np.abs(r - rr) > .42 * depth); best = None
+    got["teeth"] = z; why["teeth"] = "Counted around the circle"; arc = g[side][3]; got.update(gear_arc="full", arc_teeth=None, blank=None, segment_angle=None); why.update(gear_arc="Teeth all around", arc_teeth="All teeth are there", blank="No smooth part", segment_angle="Not a separate piece")
+    if arc:                                               # only the rays through the teeth measure the tooth; the ends keep half a pitch of distance
+        u = (t - arc["start"]) % (2 * np.pi); on = (u > arc["x0"] - .1 * per) & (u < arc["x1"] + .1 * per); r, phase = r[on], phase[on]
+    q = np.sort(r); m = max(len(r) // 200, 3); lowr, topr = np.median(q[:4 * m]), np.median(q[-4 * m:]); rt, rr = (lowr, topr) if internal else (topr, lowr); a = np.abs(phase); depth = abs(rr - rt)
+    if arc:
+        sm, ends = arc["smooth"], arc["ends"]; stands = (arc["first"] != internal)      # stands: the first flank belongs to a tooth that ends towards the smooth part
+        n = (arc["rise"] + arc["fall"]) // 2 - (0 if stands else 1); got.update(gear_arc="segment" if ends else "partial", arc_teeth=n); why.update(teeth=f"From the pitch of the {n} teeth that are there, for the full circle", gear_arc="A separate piece, open at both ends" if ends else "Teeth on part of the ring", arc_teeth="Counted in the part")
+        got["blank"] = "cleared" if stands else "solid"; why["blank"] = "Beside the end teeth the steel is turned away" if stands else "Beside the end teeth the steel is left standing"
+        if sm is not None:
+            why["blank"] += f", diameter {2 * sm:.2f} mm"; want = rr if stands else rt
+            if abs(sm - want) > .05 * depth: say.append(f"The smooth part has diameter {2 * sm:.1f} mm. The program calculates it at the {'root' if stands else 'tip'} circle, {2 * want:.1f} mm.")
+        if ends: got["segment_angle"] = round(float(np.degrees(ends[1])), 2); why["segment_angle"] = "Measured between the two ends"
+        for s in slabs: s["lo"], s["hi"] = (np.where(np.isfinite(s["lo"]) & (s["hi"] > 0), v, np.nan) for v in (s["lo"], s["hi"]))
+    w = (np.abs(phase) < per / 2) & (np.abs(r - rt) > .12 * depth) & (np.abs(r - rr) > .42 * depth); best = None
     if w.sum() > 30:
         def misfit(rb):                                   # involute: angle of the flank against radius
             f = -sg * inv(np.arccos(np.clip(rb / r[w], -1, 1))); c = np.median(a[w] - f); return np.sqrt(np.mean((r[w] * (a[w] - f - c)) ** 2)), rb, c
@@ -105,6 +158,9 @@ def read(V):
             if not np.isfinite(v) or sg * (rr - v) < .15 * depth: break
             th += s["b"] - s["a"]; rad = v if rad is None or sg * (rad - v) > 0 else rad
         return th, rad
+    if arc and arc["ends"]: return piece(got, why, say, arc, internal, z, rt)
+    if arc: raise ValueError(f"This ring has only {got['arc_teeth']} teeth on part of its circle. The program calculates gears with teeth all the way round, and sector gears that are a separate piece.")
+    for k in ("gear_arc", "arc_teeth", "blank", "segment_angle"): got.pop(k); why.pop(k)
     ends = [shoulder(slabs[:i][::-1]), shoulder(slabs[j + 1:])]; have = [q for q in ends if q[1] is not None]
     if len(have) == 1:
         th, rad = have[0]; got["shoulder"] = round(th, 3); why["shoulder"] = "Steel beside the teeth at one end"; past = sg * (rt - rad)
@@ -114,8 +170,20 @@ def read(V):
         got.update(kind="C" if internal else "A", shoulder=None, depth=None); why.update(shoulder="No shoulder beside the teeth" if not have else "Steel on both ends of the teeth", depth="No single shoulder"); say.append("The program calculates a gear with one shoulder beside the teeth. " + ("This part has none: enter the smallest one allowed, or the real one if it is missing in the model." if not have else "This part has one at each end: enter the one at the scan end."))
         if not internal and not have:
             beside = [s for s in (slabs[i - 1] if i else None, slabs[j + 1] if j < len(slabs) - 1 else None) if s]
-            if len(beside) == 1 and np.median(beside[0]["hi"]) < rr: s = beside[0]; v = circle(s["hi"]); got.update(kind="De", shoulder=round(s["b"] - s["a"], 3), depth=neat(rr - v)); why.update(shoulder="Body beside the toothed flange", depth=f"The body has diameter {2 * v:.2f} mm"); say.pop()
+            if len(beside) == 1 and np.nanmedian(beside[0]["hi"]) < rr: s = beside[0]; v = circle(s["hi"]); got.update(kind="De", shoulder=round(s["b"] - s["a"], 3), depth=neat(rr - v)); why.update(shoulder="Body beside the toothed flange", depth=f"The body has diameter {2 * v:.2f} mm"); say.pop()
     why["kind"] = "Teeth on the inside" if internal else "Teeth on the outside"; return {k: v if v is None or isinstance(v, (str, int)) else float(v) for k, v in got.items()}, why, say
+
+
+def piece(got, why, say, arc, internal, z, rt):
+    """Values of a separate sector gear, from the ones read so far and the place of its ends."""
+    n, per, mod = got["arc_teeth"], 2 * np.pi / z, got["module"]; rp = mod * z / 2 if mod else rt; low = .6 * np.pi * (mod or 2 * rt / z); L = arc["ends"][1]; one = rp * (L - n * per) / 2; skew = abs(arc["x0"] - (L - arc["x1"])) * rp
+    kind = "SI" if internal else "SO"; out = {k: got[k] for k in ("teeth", *FLANK, "face", "wall")}; why = {k: why.get(k, "") for k in out}; out.update(kind=kind, arc_teeth=n, end_length=round(max(one, 0.0), 3)); why.update(kind="A separate piece with teeth on the " + ("inside" if internal else "outside"), arc_teeth="Counted in the part", teeth=f"From the pitch of the {n} teeth that are there, for the full circle", end_length=f"The part spans {np.degrees(L):.2f}° from end to end, its {n} teeth {np.degrees(n * per):.2f}°")
+    say = [t for t in say if not t.startswith("The smooth part has")]
+    if one < .3 * np.pi * (mod or 1): out["end_length"] = 0.0; why["end_length"] = "Cut through the middle of the outermost gaps" if abs(one) < .05 * np.pi * (mod or 1) else f"The cut lies {abs(one):.1f} mm beside the middle of the outermost gaps; taken as 0"
+    elif one < low: out["end_length"] = round(float(np.ceil(low * 10) / 10), 1); say.append(f"The smooth ends are {one:.1f} mm long. The shortest that the program calculates is {out['end_length']:g} mm, so this value was used.")
+    if one > .3 * np.pi * (mod or 1) and got["blank"] == "cleared": say.append("The smooth ends of this part are turned down below the tooth tips. The program calculates ends that reach up to the tips, so its ends are stiffer than the real ones.")
+    if skew > .02 * rp * per: say.append(f"The two ends are not equally long; they differ by {skew:.1f} mm. The program uses the mean for both.")
+    return {k: v if v is None or isinstance(v, (str, int)) else float(v) for k, v in out.items()}, why, say
 
 
 FLANK = ("module", "pressure_angle", "addendum", "dedendum", "fillet", "profile_shift", "tooth_thinning")

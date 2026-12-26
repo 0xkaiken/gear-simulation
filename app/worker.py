@@ -55,7 +55,7 @@ def run(folder):
             tell(.49, "Second gap: heating and quench"); r2 = D.simulate(ring, mat, pr, dt=m["dt"], mesh=gm, record=rec[1], state0=state, progress=lambda f: tell(.49 + .46*f)); tell(.96, "Hardened depth")
             kp, series = heat_summary(r1, lim); res.update(key=kp, warnings=list(r1.warnings), nodes=int(gm.p.shape[1]), quality=gm.info.get("quality")); blob = fields.from_gear(r1, r2, rec, setup.order)
         else:
-            names = {0: "First gap: heating and quench", .15: "First gap: stress", .4: "Second gap: heating and quench", .55: "Second gap: stress", .8: "Whole gear: response to every gap", .98: "Repeating with the stress left by earlier gaps", 1.0: "Whole gear: measuring"}
+            sector = "sector" in case; body = "Whole part" if sector else "Whole gear"; names = {0: "First gap: heating and quench", .15: "First gap: stress", .4: "Second gap: heating and quench", .55: "Second gap: stress", .8: f"{body}: response to every gap", .98: "Repeating with the stress left by earlier gaps", 1.0: f"{body}: measuring"}
             old = D.simulate; base = [.02]
 
             def simulate(*a, **k):                        # fine progress inside the two heat runs
@@ -72,11 +72,13 @@ def run(folder):
             tell(.985, "Saving 3D fields"); kp, series = heat_summary(o["heat1"], lim); M = o["measures"]; T = M["teeth"]
             rows = [dict(name=a, value=float(b), note=c) for a, b, c in table(M)]
             res.update(key=kp, rows=rows, warnings=list(o["warnings"]), nodes=int(o["model"].gm.info["nodes"]), quality=o["model"].gm.info.get("quality"), peeq=float(o["gap2"]["state"].peeq.max()),
-                       residual=[float(o[g]["residual"]) for g in ("gap1", "gap2")],
-                       ends={k: [v["upper_end"], v["lower_end"]] for k, v in M["diameters"].items()})
-            series.update(angle=M["angle_deg"], thickness=T["thickness"], pitch_left=T["left"]["single_pitch"], pitch_right=T["right"]["single_pitch"], lead_z=T["z"],
-                          lead_left=T["left"]["lead"].mean(0), lead_right=T["right"]["lead"].mean(0), **{"dia_" + k: v["by_angle"] for k, v in M["diameters"].items()})
-            blob = fields.from_distortion(o, recs)
+                       residual=[float(o[g]["residual"]) for g in ("gap1", "gap2")]); D_ = M.get("diameters") or {}
+            if D_: res["ends"] = {k: [v["upper_end"], v["lower_end"]] for k, v in D_.items()}
+            if "angle_deg" in M: series["angle"] = M["angle_deg"]
+            if sector: series.update(back_angle=M["back"]["angle_deg"], back_radial=M["back"]["radial"])
+            series.update(thickness=T["thickness"], pitch_left=T["left"]["single_pitch"], pitch_right=T["right"]["single_pitch"], lead_z=T["z"],
+                          lead_left=T["left"]["lead"].mean(0), lead_right=T["right"]["lead"].mean(0), **{"dia_" + k: v["by_angle"] for k, v in D_.items()})
+            blob = (fields.from_sector if sector else fields.from_distortion)(o, recs)
             if case.get("spread"):                        # nine coarse runs: how far the uncertain inputs move every result
                 tell(.985, "Range of every result: coarse runs"); done = [0]
 

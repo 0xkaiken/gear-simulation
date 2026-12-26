@@ -26,8 +26,8 @@ def sg(v, d=3): return ("+" if v > 0 else "−" if v < 0 else "") + f"{abs(v):.{
 @st.cache_data(show_spinner=False, max_entries=20)
 def preview(ring_json):
     import fields
-    from ringsim.geometry import Ring
-    return store.publish(fields.from_geometry(Ring(**json.loads(ring_json)), h=2.5))
+    import gear
+    return store.publish(fields.from_geometry(gear.build(json.loads(ring_json)), h=2.5))
 
 
 @st.cache_data(show_spinner=False, max_entries=20)
@@ -69,7 +69,7 @@ def show_solid(ring, title, key, run=None):
     def step(): return solid.as_entered(ring, name, note) if shape == "entered" else solid.after_hardening(run, name, note, scale)
     mark = hashlib.sha256(json.dumps([ring.as_dict(), name, note, run["id"] if run else "", run["res"].get("finished") if run else 0], default=str).encode()).hexdigest(); c = st.columns(4)
     c[0].download_button("STEP", lambda: step(), f"{name}.step", key=key + "step", width="stretch", icon=":material/download:", on_click="ignore", help="Solid model that every CAD program opens")
-    by_solidworks(c[1], mark, key, "SLDPRT", name, lambda: solidworks.convert(step(), "part", {"Design": title, "Shape": note, "Module": f"{ring.module:g}", "Number of teeth": ring.teeth, "Pressure angle": f"{ring.pressure_angle:g}"} | ({"Profile shift coefficient": f"{ring.profile_shift:g}"} if ring.profile_shift else {}) | ({"Tooth thinning": f"{ring.tooth_thinning:g}"} if ring.tooth_thinning else {})), "The STEP file opens in SOLIDWORKS as well.")
+    by_solidworks(c[1], mark, key, "SLDPRT", name, lambda: solidworks.convert(step(), "part", {"Design": title, "Shape": note, "Module": f"{ring.module:g}", **({"Number of teeth on the part": ring.arc_teeth, "Number of teeth on the full circle": ring.teeth} if hasattr(ring, "arc_teeth") else {"Number of teeth": ring.teeth}), "Pressure angle": f"{ring.pressure_angle:g}"} | ({"Profile shift coefficient": f"{ring.profile_shift:g}"} if ring.profile_shift else {}) | ({"Tooth thinning": f"{ring.tooth_thinning:g}"} if ring.tooth_thinning else {})), "The STEP file opens in SOLIDWORKS as well.")
     st.caption(note + "." + (" The solid holds the size and form of every tooth as calculated; the steel's own machining errors are not in it." if shape == "hardened" else "") + ("" if solidworks.installed() else " Only SOLIDWORKS can write an SLDPRT file, and it was not found on this computer. The STEP file opens in it elsewhere."))
 
 
@@ -85,6 +85,7 @@ def show_sheet(make, name, key):
 
 
 def dims_of(run, rows):
+    if "sector" in run["case"]: return []
     r = run["case"]["ring"]; out = []
     for q in rows:
         k = q["name"].split(",")[0]

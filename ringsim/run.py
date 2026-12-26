@@ -5,22 +5,22 @@ from pathlib import Path
 import numpy as np
 from . import LABEL, __version__
 from .figures import save_all
-from .geometry import Ring
+from .geometry import Ring, SectorGear, part_of
 from .materials import Material
 from .process import RANGES, Process
 from .solver import depth_lines, shd_along, simulate
 
 
-def default_case():
-    return dict(note="Placeholder ring and recipe, not a real part. Lengths in mm, temperatures in C.",
-                ring=asdict(Ring()), material=dict(name="42CrMo4 Q+T", overrides={}), process=Process().as_dict(),
+def default_case(sector=False):
+    return dict(note=f"Placeholder {'sector gear' if sector else 'ring'} and recipe, not a real part. Lengths in mm, temperatures in C.",
+                **({"sector": asdict(SectorGear())} if sector else {"ring": asdict(Ring())}), material=dict(name="42CrMo4 Q+T", overrides={}), process=Process().as_dict(),
                 hardness_limit_HV=550, mesh=dict(h=2.0, dt=0.1),
                 process_units={k: f"{u}, allowed {lo} to {hi}" for k, (u, lo, hi) in RANGES.items()})
 
 
 def run_case(case, out, verbose=True, plots=True):
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
-    ring = Ring(**case["ring"]); mat = Material(case["material"]["name"], case["material"].get("overrides") or {})
+    ring = part_of(case); mat = Material(case["material"]["name"], case["material"].get("overrides") or {})
     pr = Process(**case["process"]); lim = float(case.get("hardness_limit_HV", 550))
     r = simulate(ring, mat, pr, verbose=verbose, **case.get("mesh", {}))
     z0, z1 = ring.gear_zone; mid = depth_lines(r, 0.5*(z0+z1), lim)

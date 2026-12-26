@@ -73,7 +73,8 @@ def heat_fields(r, HV=None):
     return dict(HV=r.HV if HV is None else HV, Tmax=r.Tmax, M=100*ph["M"], B=100*ph["B"], FP=100*(ph["F"] + ph["P"]), A=100*ph["A"], grain=r.grain)
 
 
-def band_mm(ring): return max(1.6 * ring.module, 12.0)
+def is_sector(ring): return hasattr(ring, "teeth_on")
+def band_mm(ring): return float(ring.rim) if is_sector(ring) else max(1.6 * ring.module, 12.0)      # a sector gear is shown whole
 
 
 def cut_planes(gm):
@@ -91,15 +92,54 @@ def mesh_arrays(gm, mirror):
     behind = s * (r - ring.r_root); near = behind < band_mm(ring); nc = gm.info.get("nc")
     if nc:                                                # end the band on a line of the mesh, so that its back is smooth
         jr = gm.info["j_root"]; dn = s * (np.hypot(*gm.p2d.T) * 1e3 - ring.r_root).reshape(-1, nc).mean(1); k = int(np.argmin(np.abs(dn[:jr] - band_mm(ring)))); near = (gm.node2d[hx] // nc).min(1) >= k
+    if is_sector(ring): near[:] = True
     th = np.arctan2(c[:, 0], c[:, 1]) * ring.teeth / (2 * np.pi)
     return dict(p=p.astype(np.float32), hex=hx.astype(np.uint32), layer=gm.layer.astype(np.uint16), side=cut_planes(gm)[gm.node2d], mirror=np.asarray(mirror).astype(np.uint32),
                 clayer=gm.layer[hx].min(1).astype(np.uint16), cturn=np.clip(th, 0, 1).astype(np.float32), cgear=(near & (c[:, 2] > z0) & (c[:, 2] < z1)).astype(np.uint16))
 
 
+def with_ends(arr, gm, ring, ends=None, heat=None, u=None):
+    """Add the smooth ends of a sector gear to the arrays of its tooth pitch, and the displacement of every pitch and end.
+    An end lies beside one tooth gap only. Its temperatures are those of the matching half of a gap; beyond half a tooth they are those of the tooth's middle.
+    The ends are stored in the position of the first pitch, whose left gap is at angle 0."""
+    if ends is None:
+        from ringsim.sector import end_meshes
+        ends = end_meshes(ring, gm)
+    n0, al = len(arr["p"]), 2 * np.pi / ring.teeth; E = np.zeros((n0 + sum(len(e["nodes"]) for e in ends), 3)); arr["cend"] = np.zeros(len(arr["hex"]), np.uint16)
+    if u is not None:                                     # few shapes that give every pitch, and one more that holds both ends
+        z = len(u); D = u.reshape(z, -1) * 1e3; w, V = np.linalg.eigh(D @ D.T); V = V[:, np.argsort(w)[::-1]]; top = np.abs(D).max()
+        for R in range(1, z + 1):
+            B = V[:, :R].T @ D; err = np.abs(D - V[:, :R] @ B).max() / max(top, 1e-12)
+            if err < 1e-3: break
+    if ends:
+        from scipy.spatial import cKDTree
+        q = arr["p"].astype(float); r, a = np.hypot(q[:, 0], q[:, 1]), np.arctan2(q[:, 0], q[:, 1]); near = np.flatnonzero(a <= .5 * al + 1e-6); tree = cKDTree(np.c_[a[near] * ring.r_pitch, r[near], q[near, 2]]); zl = gm.z * 1e3; k = n0; add = {n: [] for n in ("p", "layer", "side", "mirror", "hex", "clayer", "cturn", "cgear", "cend")}; maps = []
+        for i, e in enumerate(ends):
+            q = np.asarray(e["nodes"], float); c = np.asarray(e["cells"]); r, a = np.hypot(q[:, 0], q[:, 1]), np.arctan2(q[:, 0], q[:, 1]); own = (a + ring.arc_teeth / 2 * al) if i == 0 else (a - ring.arc_teeth / 2 * al); own = (own + np.pi) % (2 * np.pi) - np.pi; pos = own if i == 0 else own + ring.arc_teeth * al
+            m = near[tree.query(np.c_[np.clip(np.abs(own), 0, .5 * al) * ring.r_pitch, r, q[:, 2]])[1]]; maps.append(m); lay = np.abs(q[:, 2][:, None] - zl).argmin(1); add["p"].append(np.c_[r * np.sin(pos), r * np.cos(pos), q[:, 2]]); add["layer"].append(lay); add["side"].append(np.where(np.abs(own) * r < 1e-3, 2 - i, 0)); add["mirror"].append(k + np.arange(len(q)))
+            add["hex"].append(c + k); add["clayer"].append(lay[c].min(1)); one = np.ones(len(c)); add["cturn"].append(one * .25); add["cgear"].append(one); add["cend"].append(one * (i + 1))
+            if e.get("u") is not None: E[k:k + len(q)] = np.asarray(e["u"]) * 1e3
+            k += len(q)
+        for n, v in add.items(): arr[n] = np.concatenate([arr[n], np.concatenate(v).astype(arr[n].dtype)])
+        m = np.concatenate(maps)
+        for n in list(arr):
+            if n in ("T1", "T2"): arr[n] = np.concatenate([arr[n], arr["T1"][:, m] if n == "T1" else arr[n][:, m]], 1)
+            elif n == "hv1" or n.startswith("f_"): arr[n] = np.concatenate([arr[n], arr[n][m]])
+        if heat is not None:                              # an end sees one gap being hardened, so it takes the state after the first gap
+            for n, v in heat_fields(heat).items(): arr["f_" + n][n0:] = v[m]
+        for n, own in (("HV", "HV"), ("Tmax", "Tmax")):
+            if ends[0].get(own) is not None: arr["f_" + n][n0:] = np.concatenate([e[own] for e in ends])
+        for n in ("mises", "hoop", "axial", "radial", "peeq"):
+            if "f_" + n in arr: arr["f_" + n][n0:] = -9999   # not calculated there; the view draws it in grey
+    if u is not None:
+        C = np.zeros((z + 1, R + 1)); C[:z, :R] = V[:, :R]; C[z, R] = 1; Q = np.zeros((R + 1, len(E), 3)); Q[:R, :n0] = B.reshape(R, n0, 3); Q[R] = E; arr["B"], arr["cP"] = Q.astype(np.float32), C.astype(np.float32); return float(err)
+
+
 def mesh_header(gm, ring):
     from ringsim.geometry import gap_profile
     x, y, s, _, _ = gap_profile(ring); i = np.linspace(0, len(x) - 1, 60).astype(int); z0, z1 = ring.gear_zone; z = gm.z * 1e3; g = np.where((z[:-1] > z0 - 1e-6) & (z[1:] < z1 + 1e-6))[0]
-    return dict(ring=ring.as_dict(), internal=ring.internal, height=ring.height, gear_zone=[z0, z1], r_tip=ring.r_tip, r_root=ring.r_root, r_pitch=ring.r_pitch, band=band_mm(ring),
+    more = dict(sector=dict(teeth=ring.arc_teeth, end=float(ring.end_length / ring.r_pitch), back=ring.r_back)) if is_sector(ring) else {}
+    return dict(more, ring=ring.as_dict(), internal=ring.internal, height=ring.height, gear_zone=[z0, z1], r_tip=ring.r_tip, r_root=ring.r_root, r_pitch=ring.r_pitch, band=band_mm(ring),
                 info=dict(gear_layers=[int(g[0]), int(g[-1]) + 1], nodes=int(gm.p.shape[1]), cells=int(gm.t.shape[1]), quality=gm.info.get("quality")),
                 z=z.round(4).tolist(), profile=np.c_[x[i], y[i]].round(3).tolist())
 
@@ -147,13 +187,24 @@ def from_distortion(o, recs):
     return pack(h, arr)
 
 
+def from_sector(o, recs):
+    """Viewer file of a sector gear with its distortion. The displacement of every tooth pitch comes from the solver as it is."""
+    from ringsim.distortion import ranks
+    from ringsim.ring import mirror_nodes
+    g = o["model"]; gm, fem, ring = g.gm, g.fem, o["ring"]; arr = mesh_arrays(gm, mirror_nodes(gm)); f = heat_fields(o["heat2"]); f.update(stress_fields(fem, o["gap2"]["stress"])); f["peeq"] = 100 * nodal(fem, o["gap2"]["state"].peeq)
+    t1, T1 = _frames(recs[0].out); t2, T2 = _frames(recs[1].out); arr.update({"f_" + k: v.astype(np.float16) for k, v in f.items()})
+    arr.update(T1=T1.astype(np.float16), T2=T2.astype(np.float16), t1=t1.astype(np.float32), t2=t2.astype(np.float32), hv1=o["heat1"].HV.astype(np.float16), ranks=ranks(o["setup"].order, ring.arc_teeth + 1).astype(np.uint16))
+    err = with_ends(arr, gm, ring, o["ends"], o["heat1"], np.asarray(o["u"])); h = mesh_header(gm, ring); h.update(kind="ring", timing=o["heat2"].timing, process=o["process"].as_dict(), basis_error=err, fields=list(f)); return pack(h, arr)
+
+
 def from_gear(r1, r2, recs, order):
     """Viewer file of a hardening-only run: two gaps heated one after the other, no stress, no distortion."""
     from ringsim.distortion import ranks
     from ringsim.ring import mirror_nodes
     gm = r1.mesh; f = heat_fields(r2); t1, T1 = _frames(recs[0].out); t2, T2 = _frames(recs[1].out); arr = mesh_arrays(gm, mirror_nodes(gm))
     arr.update({"f_" + k: v.astype(np.float16) for k, v in f.items()})
-    arr.update(T1=T1.astype(np.float16), T2=T2.astype(np.float16), t1=t1.astype(np.float32), t2=t2.astype(np.float32), hv1=r1.HV.astype(np.float16), ranks=ranks(order, r1.ring.teeth).astype(np.uint16))
+    arr.update(T1=T1.astype(np.float16), T2=T2.astype(np.float16), t1=t1.astype(np.float32), t2=t2.astype(np.float32), hv1=r1.HV.astype(np.float16), ranks=ranks(order, r1.ring.arc_teeth + 1 if is_sector(r1.ring) else r1.ring.teeth).astype(np.uint16))
+    if is_sector(r1.ring): with_ends(arr, gm, r1.ring, heat=r1)
     h = mesh_header(gm, r1.ring); h.update(kind="gear", timing=r2.timing, process=r2.process.as_dict(), fields=list(f)); return pack(h, arr)
 
 
@@ -171,4 +222,6 @@ def from_geometry(ring, h=2.5):
     from ringsim.geometry import build_mesh
     from ringsim.ring import mirror_nodes
     gm = build_mesh(ring, h=h); hd = mesh_header(gm, ring); hd.update(kind="geometry", fields=[])
-    return pack(hd, mesh_arrays(gm, mirror_nodes(gm)))
+    arr = mesh_arrays(gm, mirror_nodes(gm))
+    if is_sector(ring): with_ends(arr, gm, ring)
+    return pack(hd, arr)

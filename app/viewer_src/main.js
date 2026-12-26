@@ -64,40 +64,46 @@ const LM = { mesh: lineMat('#0b0f14', .34), feat: lineMat('#05080b', .8), ghost:
 
 // --- ring -------------------------------------------------------------------------------------------
 let ring = null, rings = [], parts = [];
-const around = () => tab === 'process' ? S.gap : 0;
+/** Gap in front. On a sector gear the middle of the arc, while no gap is being hardened. */
+const around = () => tab === 'process' ? S.gap : D?.sector ? Math.floor(D.nP / 2) : 0;
+// a ring closes, so pitch z - 1 meets pitch 0; a sector gear has nP pitches with an end piece (numbers -1 and nP) on each side
+const before = p => D.sector ? p - 1 : (p - 1 + D.z) % D.z, after = p => D.sector ? p + 1 : (p + 1) % D.z, isEnd = p => D.sector && (p < 0 || p >= D.nP), row = p => isEnd(p) ? D.nP : p, turn = p => isEnd(p) ? 0 : p * D.alpha;
 const cutting = () => S.sec === 'gap' || S.sec === 'tooth';        // lengthwise sections; the part before the plane is taken away
 /** Pitch numbers drawn. Pitch p lies between gap p and gap p + 1. */
 const shown = () => {
-  const z = D.z, o = [], g = around(); if (S.show === 'pitch') return [g];
+  const z = D.z, o = [], g = around();
+  if (D.sector) { const all = [...(D.ends ? [-1] : []), ...Array(D.nP).keys(), ...(D.ends ? [D.nP] : [])], G = Math.min(g, D.nP - 1); return all.filter(p => S.show === 'pitch' ? p === G : (S.show !== 'five' || Math.abs(p - G) < 3) && (!cutting() || p >= G)); }
+  if (S.show === 'pitch') return [g];
   if (S.show === 'five') return (cutting() ? [0, 1, 2] : [-2, -1, 0, 1, 2]).map(q => (q + g + z) % z);
   if (cutting()) { for (let p = 0; p < Math.ceil(z * .75); p++) o.push((p + g) % z); return o; }
   const w = S.wedge; for (let p = 0; p < z; p++) { const q = (p + Math.floor(w / 2) + z) % z; if (q >= w) o.push(p); } return o;
 };
 function build() {
-  if (!D) return; ringG.clear(); const h = D.head, { cgear, clayer, cturn } = D.a, list = shown(), has = new Set(list), attr = (x, k) => new THREE.Float32BufferAttribute(x, k), M = new THREE.Matrix4(); parts = []; rings = []; ringG.userData = { ghost: [] };
+  if (!D) return; ringG.clear(); const h = D.head, { cgear, clayer, cturn, cend } = D.a, list = shown(), has = new Set(list), attr = (x, k) => new THREE.Float32BufferAttribute(x, k), M = new THREE.Matrix4(); parts = []; rings = []; ringG.userData = { ghost: [] };
   const [g0] = h.info.gear_layers, lo = S.sec === 'across' ? g0 + S.at : -1, wire = S.wire === 'wire';
-  const part = L => { const q = { list: L, st: new THREE.InstancedBufferAttribute(new Float32Array(4 * Math.max(L.length, 1)), 4), im: new Float32Array(16 * Math.max(L.length, 1)) }; L.forEach((p, i) => M.makeRotationZ(-p * D.alpha).toArray(q.im, 16 * i)); parts.push(q); return q; };
+  const part = L => { const q = { list: L, st: new THREE.InstancedBufferAttribute(new Float32Array(4 * Math.max(L.length, 1)), 4), im: new Float32Array(16 * Math.max(L.length, 1)) }; L.forEach((p, i) => M.makeRotationZ(-turn(p)).toArray(q.im, 16 * i)); parts.push(q); return q; };
   const batch = (s, m, faces) => {                                  // surfaces and lines of one cut-out of the pitch
     const P3 = attr(s.pos, 3), N3 = attr(s.nr, 3), An = attr(s.nid, 1), Am = attr(s.mir, 1);
     return { mesh(idx, q) { if (!q.list.length || !idx.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', P3); g.setAttribute('normal', N3); g.setAttribute('aNid', An); g.setAttribute('aMir', Am); g.setAttribute('iSt', q.st); g.setIndex(idx); const o = new THREE.InstancedMesh(g, m, q.list.length); o.instanceMatrix.array.set(q.im.subarray(0, 16 * q.list.length)); o.frustumCulled = false; o.userData.list = q.list; if (m === bodyMat) o.renderOrder = 3; else rings.push(o); ringG.add(o); },
       line(L, mt, q, vis = true) { if (!q.list.length) return; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', attr(L.pos, 3)); g.setAttribute('aNid', attr(L.nid, 1)); g.setAttribute('aMir', attr(L.mir, 1)); g.setAttribute('iSt', q.st); g.setAttribute('im', new THREE.InstancedBufferAttribute(q.im, 16)); g.instanceCount = q.list.length; const o = new THREE.LineSegments(g, mt); o.frustumCulled = false; o.visible = vis; o.renderOrder = 2; ringG.add(o); return o; } };
   };
   // a section through the tooth halves the first pitch only, so that pitch gets a cut-out of its own
-  const half1 = S.sec === 'tooth', sets = half1 ? [[list.slice(0, 1), .5], [list.slice(1), 0]] : [[list, 0]];
-  for (const [L, c1] of sets) {
-    const all = part(L), eL = part(L.filter(p => !c1 && !has.has((p - 1 + D.z) % D.z))), eR = part(L.filter(p => !has.has((p + 1) % D.z))), keep = e => clayer[e] >= lo && cturn[e] >= c1;
-    const s = skin(D, e => cgear[e] && keep(e), e => cgear[e]), B = batch(s, mat);
+  const half1 = S.sec === 'tooth', main = list.filter(p => !isEnd(p)), sets = [...(half1 ? [[main.slice(0, 1), .5, 0], [main.slice(1), 0, 0]] : [[main, 0, 0]]), ...list.filter(isEnd).map(p => [[p], 0, p < 0 ? 1 : 2])];
+  for (const [L, c1, ce] of sets) {
+    const all = part(L), eL = part(L.filter(p => !c1 && !has.has(before(p)))), eR = part(L.filter(p => !has.has(after(p)))), mine = e => !cend || cend[e] === ce, keep = e => mine(e) && clayer[e] >= lo && cturn[e] >= c1;
+    const s = skin(D, e => cgear[e] && keep(e), e => cgear[e] && mine(e)), B = batch(s, mat);
     if (!wire) B.mesh(s.idx, all); B.mesh(s.idxS, all); B.mesh(s.idxL, eL); B.mesh(s.idxR, eR);
     B.line(s.cutL, LM.feat, eL); B.line(s.cutR, LM.feat, eR); B.line(s.feat, wire ? wireMat : LM.feat, all); if (S.wire !== 'plain') B.line(s.mesh, wire ? wireMat : LM.mesh, all); ringG.userData.ghost.push(B.line(s.feat, LM.ghost, all, S.ghost));
     if (S.body) { const b = skin(D, e => !cgear[e] && keep(e)), C = batch(b, bodyMat); C.mesh(b.idx, all); C.mesh(b.idxL, eL); C.mesh(b.idxR, eR); C.line(b.feat, LM.body, all); }
   }
-  ring = true; states(); $('#stat').textContent = `${(h.info.cells * D.z).toLocaleString('en')} hexahedral cells`; dirty = true;
+  ring = true; states(); $('#stat').textContent = `${(h.info.cells * D.nP + cgear.length - h.info.cells).toLocaleString('en')} hexahedral cells`; dirty = true;
 }
 /** State of every pitch: which of its two gaps came first and what has happened so far. */
 function states() {
   if (!D || !ring) return; const z = D.z, one = D.head.kind === 'heat', geo = D.head.kind === 'geometry', pr = tab === 'process';
   for (const { list, st: { array: a } } of parts) list.forEach((p, i) => {
-    const L = p, R = (p + 1) % z, rk = D.a.ranks || null, rl = rk ? rk[L] : L, rr = rk ? rk[R] : R, first = Math.min(rl, rr), second = Math.max(rl, rr), now = pr ? S.gap : tab === 'build' ? S.built : z; let st, cur = 0, fin = rr === second ? 1 : 0;
+    if (isEnd(p)) { const g = p < 0 ? 0 : D.nP, rk = D.a.ranks, own = rk ? rk[g] : g, k = rk ? rk[S.gap] : S.gap; a.set([D.nP, geo ? 0 : !pr || k > own ? 4 : k === own ? 1 : 0, 0, 0], 4 * i); return; }     // lies beside one gap only
+    const L = p, R = after(p), rk = D.a.ranks || null, rl = rk ? rk[L] : L, rr = rk ? rk[R] : R, first = Math.min(rl, rr), second = Math.max(rl, rr), now = pr ? S.gap : tab === 'build' ? S.built : D.nG; let st, cur = 0, fin = rr === second ? 1 : 0;
     const k = rk && pr ? rk[S.gap] : now;                      // S.gap is a place on the ring, k its turn
     if (geo) st = 0;
     else if (one) { const near = p === 0 || p === z - 1; fin = p === 0 ? 0 : 1; cur = fin; st = !near ? 0 : pr ? 1 : 4; }
@@ -114,10 +120,10 @@ function states() {
 function values(f) {                                              // range of a field over the whole ring
   if (D.rng[f]) return D.rng[f]; let lo = Infinity, hi = -Infinity;
   if (f[0] === 'd' && f.length === 2) {
-    const { cU, B } = D.a, Rn = cU.shape[1], n = D.n, keepTab = tab; tab = 'result'; states(); tab = keepTab; const C = D.coef.slice(), c = +f[1], step = 1;
-    for (let p = 0; p < D.z; p += Math.max(1, Math.floor(D.z / 24))) for (let i = 0; i < n; i += step) { let x = 0, y = 0, q = 0; for (let r = 0; r < Rn; r++) { const w = C[p * Rn + r], o = 3 * (r * n + i); x += w * B[o]; y += w * B[o + 1]; q += w * B[o + 2]; } if (D.a.temper) { x += D.a.temper[3 * i]; y += D.a.temper[3 * i + 1]; q += D.a.temper[3 * i + 2]; } const v = 1e3 * (c === 0 ? Math.hypot(x, y, q) : c === 1 ? x : c === 2 ? q : y); if (v < lo) lo = v; if (v > hi) hi = v; }
+    const { B } = D.a, Rn = D.Rn, n = D.n, keepTab = tab; tab = 'result'; states(); tab = keepTab; const C = D.coef.slice(), c = +f[1], step = 1, n0 = D.sector ? D.head.info.nodes : n, P = [...Array(D.sector ? D.nP + (D.ends ? 1 : 0) : D.z).keys()].filter(p => p % Math.max(1, Math.floor(D.nP / 24)) === 0 || p === D.nP);
+    for (const p of P) for (let i = p === D.nP ? n0 : 0; i < (p === D.nP ? n : n0); i += step) { let x = 0, y = 0, q = 0; for (let r = 0; r < Rn; r++) { const w = C[p * Rn + r], o = 3 * (r * n + i); x += w * B[o]; y += w * B[o + 1]; q += w * B[o + 2]; } if (D.a.temper) { x += D.a.temper[3 * i]; y += D.a.temper[3 * i + 1]; q += D.a.temper[3 * i + 2]; } const v = 1e3 * (c === 0 ? Math.hypot(x, y, q) : c === 1 ? x : c === 2 ? q : y); if (v < lo) lo = v; if (v > hi) hi = v; }
     states();
-  } else for (const v of D.a['f_' + f]) { const x = half(v); if (x < lo) lo = x; if (x > hi) hi = x; }
+  } else for (const v of D.a['f_' + f]) { const x = half(v); if (x < -9e3) continue; if (x < lo) lo = x; if (x > hi) hi = x; }
   return D.rng[f] = [lo, hi];
 }
 const nice = (v, up) => { if (!v) return 0; const m = 10 ** (Math.floor(Math.log10(Math.abs(v))) - 1); return (up ? Math.ceil(v / m) : Math.floor(v / m)) * m; };
@@ -134,7 +140,7 @@ function paint() {                                                // choose what
   U.uKind.value = kind; U.uLo.value = lo ?? 0; U.uHi.value = hi ?? 1; U.uBands.value = S.bands; U.uIso.value = iso; cur.lo = lo; cur.hi = hi; cur.map = map; cur.iso = iso;
   const real = !kind; U.uFlat.value = real ? 0 : 1; U.uGlow.value = tab === 'process' && S.look === 'glow' ? 1 : 0; D.real = real; R3.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; mat.needsUpdate = true;
   if (map) { const t = tex(table(map), 256, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; U.uMap.value?.dispose(); U.uMap.value = t; }
-  U.uScale.value = tab !== 'build' || !D.a.cU ? 0 : S.scale; U.uR.value = D.a.cU && tab !== 'process' ? D.a.cU.shape[1] : 0; LM.ghost.uniforms.uScale.value = 0; const ink = real ? .38 : .75; LM.feat.uniforms.uAlpha.value = ink; legend(); dirty = true;
+  U.uScale.value = tab !== 'build' || !D.Rn ? 0 : S.scale; U.uR.value = tab !== 'process' ? D.Rn : 0; LM.ghost.uniforms.uScale.value = 0; const ink = real ? .38 : .75; LM.feat.uniforms.uAlpha.value = ink; legend(); dirty = true;
 }
 function legend() {
   $('#legend').hidden = !cur.on; if (!cur.on) return; const c = $('#bar'), g = c.getContext('2d'), t = table(cur.map), n = S.bands; c.width = 14; c.height = 220;
@@ -201,7 +207,7 @@ function valueAt(nid, what, st) {
   const m = D.a.mirror[nid]; if (what === 'T') { const now = st[2] > .5 ? m : nid, T = st[1] === 1 ? ['T1', U.uFr1.value] : st[1] === 3 ? ['T2', U.uFr2.value] : null; if (!T) return U.uAmb.value; const a = Math.floor(T[1]), w = T[1] - a, X = D.a[T[0]]; return half(X[a * D.n + now]) * (1 - w) + half(X[(a + 1) * D.n + now]) * w; }
   return half(D.a['f_' + what][st[3] > .5 ? m : nid]);
 }
-const stateOf = p => { for (const q of parts) { const i = q.list.indexOf(p); if (i >= 0) return q.st.array.slice(4 * i, 4 * i + 4); } return [p, 4, 0, 0]; };
+const stateOf = p => { const f = q => { for (const e of parts) { const i = e.list.indexOf(q); if (i >= 0) return e.st.array.slice(4 * i, 4 * i + 4); } }; const s = f(p); if (s) return s; const b = D.sector && f(p - 1); return b ? [b[0], b[1], 1 - b[2], 1 - b[3]] : [p, 4, 0, 0]; };      // the last gap of a sector gear is read from its other side
 /** Hardened zone at the tooth root of the gap in front: where it starts and ends along the gear, and its depth halfway. */
 function zone() {
   if (!D.a.f_HV || !args.limit) return null; const st = stateOf(around()); if (st[1] < 3.5) return null; const L = alongLines(), H = args.limit, v = L.map(q => valueAt(q.col[0][1], 'HV', st)), cross = (i, j) => L[i].z + (L[j].z - L[i].z) * (H - v[i]) / (v[j] - v[i]); let a = v.findIndex(x => x >= H); if (a < 0) return null; let b = v.length - 1; while (v[b] < H) b--;
@@ -222,6 +228,12 @@ function sizes() {
   if (!S.sizes || tab === 'build') { dirty = true; return; }
   if (tab === 'process' && h.timing) { coilTag = tag(new THREE.Vector3(), '', 'hot'); coilAt(); }
   if (tab === 'process' && S.sec === 'off') { dirty = true; return; }
+  if (S.show === 'ring' && S.sec === 'off' && D.sector) {
+    const e = h.sector.end, a0 = -e, a1 = D.nP * D.alpha + e, zt = S.flip ? z0 - 3 : z1 + 3, big = Math.max(h.r_tip, h.sector.back), open = Math.min(a1 - a0, Math.PI), am = (a0 + a1) / 2, off = m * 1.6;
+    if (a1 - a0 < Math.PI) { const A = cyl(big, a0, zt), B = cyl(big, a1, zt), u = cyl(1, am, 0); measure(A, B, u.clone().multiplyScalar(6), `End to end ${mm(2 * big * Math.sin(open / 2))}`, .5); }
+    const t = a0 - off / h.r_root; measure(cyl(h.r_root, t, zt), cyl(h.sector.back, t, zt), cyl(1, t + Math.PI / 2, 0), `Rim ${mm(Math.abs(h.sector.back - h.r_root))}`); measure(cyl(h.r_root, t, zt), cyl(h.r_tip, t, zt), cyl(1, t + Math.PI / 2, 0), `Tooth ${mm(Math.abs(h.r_tip - h.r_root))}`);
+    const ro = h.sector.back + s * 8; measure(cyl(ro, am, z0), cyl(ro, am, z1), cyl(6, am, 0), `Face width ${mm(z1 - z0)}`); tag(cyl((h.r_root + h.sector.back) / 2, am + .22 * (a1 - a0), zt), `${D.nP} teeth, ${((a1 - a0) * 180 / Math.PI).toFixed(1)}°`); dirty = true; return;
+  }
   if (S.show === 'ring' && S.sec === 'off') {
     const zt = S.flip ? z0 - 3 : z1 + 3 + (h.height - z1 > 1 ? h.height - z1 : 0), dia = (r, a, t, k) => { const u = cyl(1, a + Math.PI / 2, 0); measure(cyl(-r, a, zt), cyl(r, a, zt), u.multiplyScalar(6), t, k); };
     dia(h.r_tip, -.45, `Tooth tips ⌀ ${mm(2 * h.r_tip)}`, .36); dia(h.r_root, .1, `Tooth root ⌀ ${mm(2 * h.r_root)}`, .62); const ro = (h.internal ? h.r_root + D.band : h.r_tip) + 14; measure(cyl(ro, .5, z0), cyl(ro, .5, z1), cyl(6, .5, 0), `Face width ${mm(z1 - z0)}`); dirty = true; return;
@@ -229,9 +241,9 @@ function sizes() {
   const th = (around() + (S.sec === 'tooth' ? .5 : 0)) * D.alpha, er = cyl(1, th, 0), et = cyl(1, th + Math.PI / 2, 0), back = h.r_root + s * D.band, w = m * .28, zc = S.sec === 'across' ? h.z[h.info.gear_layers[0] + S.at] : z0, near = cutting() && !S.flip ? z1 + w * 1.4 : zc - w * 1.4;
   // ruler along the gear, behind the band shown: 0 at the scan start
   if (cutting()) { const r = back + s * w, L = z1 - z0, step = L > 120 ? 20 : L > 45 ? 10 : L > 18 ? 5 : 2, P = [cyl(r, th, zc), cyl(r, th, z1)]; for (let q = 0; q <= L + 1e-6; q += step / 5) { if (z0 + q < zc - 1e-6) continue; const big = Math.abs(q / step - Math.round(q / step)) < 1e-6; P.push(cyl(r, th, z0 + q), cyl(r + s * w * (big ? 1 : .5), th, z0 + q)); if (big) tag(cyl(r + s * w * 2, th, z0 + q), `${Math.round(q)}`, 'tick'); } strokes(P); measure(cyl(r + s * w * 6.6, th, z0), cyl(r + s * w * 6.6, th, z1), er, `Face width ${mm(z1 - z0)}`); }
-  if (S.sec === 'off') { const a = th + D.alpha * (S.show === 'pitch' ? .5 : -1.5), r = h.r_tip - s * w * 1.4; measure(cyl(r, a, z0), cyl(r, a, z1), cyl(1, a, 0), `Face width ${mm(z1 - z0)}`); }
-  if (S.sec !== 'gap' || S.show !== 'pitch') { const a = th + (S.sec === 'tooth' ? 0 : D.alpha * (S.sec === 'gap' || S.show === 'pitch' ? .5 : -.5)); measure(cyl(h.r_tip, a, near), cyl(h.r_root, a, near), cyl(1, a + Math.PI / 2, 0), `Tooth height ${mm(Math.abs(h.r_root - h.r_tip))}`); }
-  if (S.sec === 'off' || S.sec === 'across') { const a0 = around() * D.alpha + .5 * D.alpha, P = [], n = 12, z = near - w; for (let i = 0; i < n; i++) P.push(cyl(h.r_pitch, a0 + D.alpha * i / n, z), cyl(h.r_pitch, a0 + D.alpha * (i + 1) / n, z)); for (const a of [a0, a0 + D.alpha]) P.push(cyl(h.r_pitch - w, a, z), cyl(h.r_pitch + w, a, z)); strokes(P); tag(cyl(h.r_pitch, a0 + D.alpha * .5, z), `Pitch ${mm(Math.PI * m, 2)}`); }
+  if (S.sec === 'off') { const a = th + D.alpha * (S.show === 'pitch' ? .5 : D.sector && around() < 2 ? 1.5 : -1.5), r = h.r_tip - s * w * 1.4; measure(cyl(r, a, z0), cyl(r, a, z1), cyl(1, a, 0), `Face width ${mm(z1 - z0)}`); }
+  if (S.sec !== 'gap' || S.show !== 'pitch') { const a = th + (S.sec === 'tooth' ? 0 : D.alpha * (S.sec === 'gap' || S.show === 'pitch' || D.sector && !around() ? .5 : -.5)); measure(cyl(h.r_tip, a, near), cyl(h.r_root, a, near), cyl(1, a + Math.PI / 2, 0), `Tooth height ${mm(Math.abs(h.r_root - h.r_tip))}`); }
+  if (S.sec === 'off' || S.sec === 'across') { const a0 = (D.sector ? Math.min(around(), D.nP - 2) : around()) * D.alpha + .5 * D.alpha, P = [], n = 12, z = near - w; for (let i = 0; i < n; i++) P.push(cyl(h.r_pitch, a0 + D.alpha * i / n, z), cyl(h.r_pitch, a0 + D.alpha * (i + 1) / n, z)); for (const a of [a0, a0 + D.alpha]) P.push(cyl(h.r_pitch - w, a, z), cyl(h.r_pitch + w, a, z)); strokes(P); tag(cyl(h.r_pitch, a0 + D.alpha * .5, z), `Pitch ${mm(Math.PI * m, 2)}`); }
   const Z = tab === 'result' && S.sec !== 'across' ? zone() : null;
   if (Z && S.sec !== 'tooth') { const r = h.r_root - s * w * 1.5, c = q => cyl(r, th, z0 + q), L = z1 - z0; measure(c(Z.from), c(Z.to), er, `<b>Hardened ${mm(Z.to - Z.from, 0)}</b><small>at the root, ${args.limit} HV</small>`, .3, hotMat, 'hot'); if (Z.from > .3) measure(c(0), c(Z.from), er, `Soft ${mm(Z.from, 0)}`); if (L - Z.to > .3) measure(c(Z.to), c(L), er, `Soft ${mm(L - Z.to, 0)}`); if (Z.dep > 0 && S.sec === 'gap') measure(cyl(h.r_root, th, z0 + Z.z), cyl(h.r_root + s * Z.dep, th, z0 + Z.z), ez, `<b>Depth ${mm(Z.dep, 2)}</b>`, 1, hotMat, 'hot side'); }
   dirty = true;
@@ -255,19 +267,23 @@ const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(3);
 let pin = null; const ray = new THREE.Raycaster();
 function pick(ev) {
   if (!D || !ring) return; const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2), cam); root.updateMatrixWorld(true); for (const r of rings) r.boundingSphere = null; const h = ray.intersectObjects(rings)[0]; if (S.meas) { if (h) { if (picks.length > 1) picks = []; picks.push(root.worldToLocal(h.point.clone())); sizes(); } return; } $('#tip')?.remove(); pin = null; if (!h) { dirty = true; return; }
-  const inv = h.object.matrixWorld.clone().invert(), loc = h.point.clone().applyMatrix4(inv), p = h.object.userData.list[h.instanceId], M = new THREE.Matrix4().makeRotationZ(p * D.alpha), q = loc.clone().applyMatrix4(M), g = h.object.geometry; let bi = 0, bd = 1e9; for (const v of [h.face.a, h.face.b, h.face.c]) { const d = new THREE.Vector3().fromBufferAttribute(g.attributes.position, v).distanceTo(q); if (d < bd) { bd = d; bi = v; } }
-  const nid = g.attributes.aNid.getX(bi), mir = g.attributes.aMir.getX(bi), k = h.instanceId, st = g.attributes.iSt.array.slice(4 * k, 4 * k + 4), P = new THREE.Vector3().fromBufferAttribute(g.attributes.position, bi), th = (Math.atan2(P.x, P.y) + p * D.alpha) * 180 / Math.PI, fin = st[3] > .5 ? mir : nid, now = st[2] > .5 ? mir : nid, rows = [['Radius', Math.hypot(P.x, P.y).toFixed(1) + ' mm'], ['Angle', ((th + 360) % 360).toFixed(1) + '°'], ['From the scan start', (P.z - D.head.gear_zone[0]).toFixed(1) + ' mm']];
+  const inv = h.object.matrixWorld.clone().invert(), loc = h.point.clone().applyMatrix4(inv), p = h.object.userData.list[h.instanceId], M = new THREE.Matrix4().makeRotationZ(turn(p)), q = loc.clone().applyMatrix4(M), g = h.object.geometry; let bi = 0, bd = 1e9; for (const v of [h.face.a, h.face.b, h.face.c]) { const d = new THREE.Vector3().fromBufferAttribute(g.attributes.position, v).distanceTo(q); if (d < bd) { bd = d; bi = v; } }
+  const nid = g.attributes.aNid.getX(bi), mir = g.attributes.aMir.getX(bi), k = h.instanceId, st = g.attributes.iSt.array.slice(4 * k, 4 * k + 4), P = new THREE.Vector3().fromBufferAttribute(g.attributes.position, bi), th = (Math.atan2(P.x, P.y) + turn(p) - D.off) * 180 / Math.PI, fin = st[3] > .5 ? mir : nid, now = st[2] > .5 ? mir : nid, rows = [['Radius', Math.hypot(P.x, P.y).toFixed(1) + ' mm'], ['Angle', (D.sector ? th : (th + 360) % 360).toFixed(1) + '°' + (D.sector ? ' from the middle' : '')], ['From the scan start', (P.z - D.head.gear_zone[0]).toFixed(1) + ' mm']];
   const get = f => half(D.a['f_' + f][fin]); if (tab === 'process' && D.a.T1) { const T = st[1] === 1 ? ['T1', U.uFr1.value] : st[1] === 3 ? ['T2', U.uFr2.value] : null; let t = U.uAmb.value; if (T) { const a = Math.floor(T[1]), w = T[1] - a, X = D.a[T[0]]; t = half(X[a * D.n + now]) * (1 - w) + half(X[(a + 1) * D.n + now]) * w; } rows.push(['Temperature', t.toFixed(0) + ' °C']); }
-  else if (D.a.f_HV && st[1] > 3.5) { if (D.a.cU) { const C = D.coef, Rn = D.a.cU.shape[1], v = [0, 0, 0]; for (let r = 0; r < Rn; r++) for (let c = 0; c < 3; c++) v[c] += C[p * Rn + r] * D.a.B[3 * (r * D.n + nid) + c]; if (D.a.temper && U.uTemperOn.value) for (let c = 0; c < 3; c++) v[c] += D.a.temper[3 * nid + c]; rows.push(['Radial shift', sg(v[0]) + ' mm'], ['Axial shift', sg(v[2]) + ' mm']); }
-    const id = S.field; for (const f of new Set([id, 'HV', 'Tmax'])) if (FIELDS[f] && D.a['f_' + f]) rows.push([FIELDS[f][0], fmt(get(f)) + ' ' + FIELDS[f][1]]); }
-  pin = document.createElement('div'); pin.id = 'tip'; pin.innerHTML = '<i></i><table>' + rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('') + '</table>'; const w = P.applyMatrix4(new THREE.Matrix4().makeRotationZ(-p * D.alpha)); pin.p = w; $('#stage').append(pin); dirty = true;
+  else if (D.a.f_HV && st[1] > 3.5) { if (D.Rn) { const C = D.coef, Rn = D.Rn, v = [0, 0, 0]; for (let r = 0; r < Rn; r++) for (let c = 0; c < 3; c++) v[c] += C[row(p) * Rn + r] * D.a.B[3 * (r * D.n + nid) + c]; if (D.a.temper && U.uTemperOn.value) for (let c = 0; c < 3; c++) v[c] += D.a.temper[3 * nid + c]; rows.push(['Radial shift', sg(v[0]) + ' mm'], ['Axial shift', sg(v[2]) + ' mm']); }
+    const id = S.field; for (const f of new Set([id, 'HV', 'Tmax'])) if (FIELDS[f] && D.a['f_' + f] && get(f) > -9e3) rows.push([FIELDS[f][0], fmt(get(f)) + ' ' + FIELDS[f][1]]); }
+  pin = document.createElement('div'); pin.id = 'tip'; pin.innerHTML = '<i></i><table>' + rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('') + '</table>'; const w = P.applyMatrix4(new THREE.Matrix4().makeRotationZ(-turn(p))); pin.p = w; $('#stage').append(pin); dirty = true;
 }
-const v3 = new THREE.Vector3(); const place = e => { v3.copy(e.p).applyMatrix4(root.matrixWorld).project(cam); e.style.transform = `translate(${(v3.x + 1) / 2 * canvas.clientWidth}px,${(1 - v3.y) / 2 * canvas.clientHeight}px)`; };
+const v3 = new THREE.Vector3(); const place = e => { v3.copy(e.p).applyMatrix4(root.matrixWorld).project(cam); e.x = (v3.x + 1) / 2 * canvas.clientWidth; e.y = (1 - v3.y) / 2 * canvas.clientHeight; e.style.transform = `translate(${e.x}px,${e.y}px)`; };
+/** Move plain size labels down until none covers another. */
+function spread() {
+  const done = []; for (const e of lab.children) { if (e.className.trim() !== 'size' || e.hidden) continue; e.w ||= e.firstChild.offsetWidth; let y = e.y; for (let k = 0; k < 6; k++) { const o = done.find(q => Math.abs(q.x - e.x) < (q.w + e.w) / 2 + 3 && Math.abs(q.at - y) < 22); if (!o) break; y = o.at + 23; } e.at = y; if (y !== e.y) e.style.transform = `translate(${e.x}px,${y}px)`; done.push(e); }
+}
 
 // --- camera ------------------------------------------------------------------------------------------
 let fly = null;
 function view(name, quick) {
-  if (!D) return; const h = D.head, Ro = S.body ? (h.internal ? h.ring.DL / 2 : Math.max(h.r_tip, h.kind && h.ring.gear_location === 'A' ? h.ring.De / 2 : 0)) : h.internal ? h.r_root + D.band : h.r_tip, fit = Ro / Math.sin(cam.fov * Math.PI / 360) * Math.max(1, 1.34 / cam.aspect), g = -around() * D.alpha; let to, at = new THREE.Vector3();
+  if (!D) return; const h = D.head, Ro = S.body ? (h.internal ? h.ring.DL / 2 : Math.max(h.r_tip, h.kind && h.ring.gear_location === 'A' ? h.ring.De / 2 : 0)) : h.internal ? h.r_root + D.band : h.r_tip, fit = Ro / Math.sin(cam.fov * Math.PI / 360) * Math.max(1, 1.34 / cam.aspect), g = D.off - around() * D.alpha; let to, at = new THREE.Vector3();
   if (S.sec !== 'off' && name === 'iso') name = 'sec'; if (name === 'sec') {
     root.updateMatrixWorld(true); const s = h.internal ? 1 : -1, [z0, z1] = h.gear_zone, t = (around() + (S.sec === 'tooth' ? .5 : 0)) * D.alpha, L = z1 - z0, span = Math.abs(h.r_root - h.r_tip) + D.band, rc = (h.r_tip + h.r_root + s * D.band) / 2, tan = Math.tan(cam.fov * Math.PI / 360), up = S.flip ? -1 : 1; let c, d, k;
     if (S.sec === 'across') { const z = h.z[h.info.gear_layers[0] + S.at]; k = Math.max(span * 1.9, D.alpha * rc * 3.2 / cam.aspect) / 2 / tan; c = cyl(rc, t, z); d = new THREE.Vector3(0, 0, -1).add(cyl(-s * .45, t, 0)).add(cyl(.12, t - Math.PI / 2, 0)); }
@@ -278,11 +294,15 @@ function view(name, quick) {
   const a = 0, rm = h.r_root; if (name === 'sec') ; else if (name === 'top') to = new THREE.Vector3(0, fit * 1.02, .01); else if (name === 'side') to = new THREE.Vector3(0, fit * .05, fit * .96); else if (name === 'gap') { const m = h.ring.module, s = h.internal ? -1 : 1, k = Math.max(m * 17, (h.gear_zone[1] - h.gear_zone[0]) * 4.2) / Math.min(1, cam.aspect), zm = 0, up = h.internal || h.ring.gear_location === 'A' ? (S.flip ? 1 : -1) * (h.internal ? 1 : -1) : 1;
     at = dir(0, (h.r_root + h.r_tip) / 2, zm * sgn); to = dir(0, rm + s * k * .8, zm * sgn + up * k * (up > 0 ? .5 : .13)); to.add(new THREE.Vector3(Math.cos(-g), 0, Math.sin(-g) * sgn).multiplyScalar(k * (tab === 'process' ? .16 : .5))); if (tab === 'result') { const q = to.clone().sub(at); to.copy(at).add(q.multiplyScalar(1.18)); }; }
   else to = new THREE.Vector3(fit * .42, fit * .50, fit * .60); if (tab === 'build' && S.show === 'ring') { at.y -= fit * .09; to.y -= fit * .09; to.multiplyScalar(1.06); }
+  if (D.sector && ['iso', 'top', 'side'].includes(name)) {         // an arc: look at its middle, from the side of the teeth
+    const w = D.nP * D.alpha / 2 + h.sector.end, r1 = Math.max(h.r_tip, h.sector.back), r0 = Math.min(h.r_tip, h.sector.back) * Math.cos(Math.min(w, Math.PI)), half = Math.max(r1 * Math.sin(Math.min(w, Math.PI / 2)), (r1 - r0) / 2, h.height), k = half / Math.tan(cam.fov * Math.PI / 360) / Math.min(1.25, cam.aspect * .8) * 1.12, t = (h.internal ? 1 : -1) * sgn;
+    at.set(0, 0, -(r1 + r0) / 2 * sgn); to = at.clone().add(name === 'top' ? new THREE.Vector3(0, k * 1.05, .01) : name === 'side' ? new THREE.Vector3(0, k * .06, k * t) : new THREE.Vector3(k * .3, k * .62, k * .72 * t));
+  }
   if (quick) { cam.position.copy(to); orbit.target.copy(at); orbit.update(); } else fly = { p0: cam.position.clone(), p1: to, a0: orbit.target.clone(), a1: at, k: 0 }; dirty = true;
 }
 function size() { const w = canvas.clientWidth, h = canvas.clientHeight, r = Math.min(devicePixelRatio || 1, 2); if (!w || !h) return; if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) { R3.setPixelRatio(r); R3.setSize(w, h, false); composer.setPixelRatio(r); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; } }
 let last = 0, shotsWanted = 0;
-function draw() { root.updateMatrixWorld(true); if (D?.real && U.uGlow.value) composer.render(); else R3.render(scene, cam); for (const e of lab.children) place(e); if (pin) place(pin); }
+function draw() { root.updateMatrixWorld(true); if (D?.real && U.uGlow.value) composer.render(); else R3.render(scene, cam); for (const e of lab.children) place(e); spread(); if (pin) place(pin); }
 function tick(now) {
   requestAnimationFrame(tick); const dt = Math.min((now - last) / 1000, .1); last = now; if (document.hidden) return; size();
   if (fly) { fly.k = Math.min(1, fly.k + dt / .7); const e = 1 - (1 - fly.k) ** 3; cam.position.lerpVectors(fly.p0, fly.p1, e); orbit.target.lerpVectors(fly.a0, fly.a1, e); if (fly.k >= 1) fly = null; dirty = true; }
@@ -290,10 +310,10 @@ function tick(now) {
   if (S.play && D) step(dt); orbit.update(); if (spray?.visible && toolG.visible && S.play) { spray.material.uniforms.t.value += dt; dirty = true; }
   if (dirty) { dirty = false; graph(); draw(); }
 }
-function nextGap(d) { const z = D.z, rk = D.a.ranks; if (D.head.kind === 'heat') return 0; const k = rk ? rk[S.gap] : S.gap, n = k + d; if (n < 0 || n >= z) return null; return rk ? rk.indexOf(n) : n; }
+function nextGap(d) { const z = D.nG - (D.sector && cutting() ? 1 : 0), rk = D.a.ranks; if (D.head.kind === 'heat') return 0; const k = rk ? rk[S.gap] : S.gap, n = k + d; if (n < 0 || n >= z) return null; return rk ? rk.indexOf(n) : n; }
 function step(dt) {
   if (tab === 'process') { S.t += dt * S.speed; const T = D.head.timing.t_end; if (S.t > T) { const g = nextGap(1); if (g === null || D.head.kind === 'heat') { S.t = 0; if (g === null) S.play = false; } else { S.t = 0; setGap(g, true); } } sync(); moment(); }
-  else if (tab === 'build') { S.acc = (S.acc || 0) + dt * 12; if (S.acc >= 1) { S.built = Math.min(D.z, S.built + Math.floor(S.acc)); S.acc = 0; if (S.built >= D.z) S.play = false; sync(); states(); paintBuild(); } }
+  else if (tab === 'build') { S.acc = (S.acc || 0) + dt * 12; if (S.acc >= 1) { S.built = Math.min(D.nG, S.built + Math.floor(S.acc)); S.acc = 0; if (S.built >= D.nG) S.play = false; sync(); states(); paintBuild(); } }
 }
 function setGap(g, follow) { const old = S.gap; S.gap = g; picks = []; if (S.show !== 'ring' || cutting()) build(); states(); moment(); sizes(); if (follow && (S.follow || S.sec !== 'off')) { const a = -(g - old) * D.alpha * (S.flip ? -1 : 1), ax = new THREE.Vector3(0, 1, 0); cam.position.applyAxisAngle(ax, a); orbit.target.applyAxisAngle(ax, a); } sync(); }
 function paintBuild() {
@@ -305,13 +325,13 @@ function paintBuild() {
 function picture() {
   size(); draw(); const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const g = c.getContext('2d'), k = canvas.width / canvas.clientWidth, sans = '"Segoe UI",system-ui,sans-serif'; g.drawImage(canvas, 0, 0); g.scale(k, k); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.font = `600 15px ${sans}`; g.fillText(args.title || '', 18, 30); g.font = `13px ${sans}`; g.fillStyle = '#ffd9a0'; g.fillText(args.label || '', 18, 50);
   if (cur.on) { const y = c.height / k - 262; g.drawImage($('#bar'), 18, y, 14, 220); g.fillStyle = '#fff'; g.font = `600 13px ${sans}`; g.fillText(`${cur.name} (${cur.unit})`, 18, y - 12); g.font = `12px ${sans}`; for (let i = 0; i <= 5; i++) g.fillText(fmt(cur.hi - (cur.hi - cur.lo) * i / 5), 40, y + 220 * i / 5 + 4); if (cur.iso > 0) g.fillText(`White line: ${cur.iso} HV`, 18, y + 242); }
-  if (tab === 'build' && S.scale > 0 && D.a.cU) { g.fillStyle = '#d5dbe2'; g.font = `12px ${sans}`; g.textAlign = 'right'; g.fillText(`Distortion drawn ${S.scale} times larger`, c.width / k - 18, c.height / k - 18); g.textAlign = 'left'; }
+  if (tab === 'build' && S.scale > 0 && D.Rn) { g.fillStyle = '#d5dbe2'; g.font = `12px ${sans}`; g.textAlign = 'right'; g.fillText(`Distortion drawn ${S.scale} times larger`, c.width / k - 18, c.height / k - 18); g.textAlign = 'left'; }
   if (tab === 'process') { g.fillStyle = '#d5dbe2'; g.font = `12px ${sans}`; g.textAlign = 'right'; g.fillText(`Gap ${S.gap + 1}, ${$('#phase').textContent.toLowerCase()}, ${S.t.toFixed(1)} s`, c.width / k - 18, c.height / k - 18); g.textAlign = 'left'; }
   if (!$('#plotBox').hidden) { const q = $('#plotBox'), x = q.offsetLeft, y = q.offsetTop; g.fillStyle = 'rgba(15,19,24,.88)'; g.fillRect(x, y, q.offsetWidth, q.offsetHeight); g.drawImage($('#plot'), x + 6, y + 6, 400, 190); }
   for (const e of lab.children) { if (e.hidden || !e.innerText.trim()) continue; const m = e.style.transform.match(/translate\(([-\d.]+)px, ?([-\d.]+)px\)/); if (!m) continue; const x = +m[1], y = +m[2], t = e.innerText.replace(/\n/g, '  '); g.font = `600 12px ${sans}`; const w = g.measureText(t).width; g.fillStyle = 'rgba(12,16,20,.82)'; g.fillRect(x - w / 2 - 7, y - 11, w + 14, 22); g.fillStyle = '#fff'; g.fillText(t, x - w / 2, y + 4); }
   return c;
 }
-const caption = () => tab === 'process' ? `${cur.on ? cur.name : 'Heating and spray'} at gap ${S.gap + 1}, ${S.t.toFixed(1)} s (${$('#phase').textContent.toLowerCase()})` : `${cur.on ? cur.name : 'Gear'}${tab === 'build' && S.scale ? `, distortion drawn ${S.scale} times larger` : ''}${tab === 'build' ? `, after ${S.built} gaps` : ''}`;
+const caption = () => tab === 'process' ? `${cur.on ? cur.name : 'Heating and spray'} at gap ${S.gap + 1}, ${S.t.toFixed(1)} s (${$('#phase').textContent.toLowerCase()})` : `${cur.on ? cur.name : 'Gear'}${tab === 'build' && S.scale ? `, distortion drawn ${S.scale} times larger` : ''}${tab === 'build' ? `, after ${D.sector ? 'all' : S.built} gaps` : ''}`;
 const save = (url, n) => { const a = document.createElement('a'); a.href = url; a.download = n; a.click(); };
 let rec = null; function film() { if (rec) { rec.stop(); return; } const m = ['video/mp4;codecs=avc1.42E01E', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); if (!m) return say('This browser cannot record video.'); const ch = []; rec = new MediaRecorder(canvas.captureStream(30), { mimeType: m, videoBitsPerSecond: 14e6 }); rec.ondataavailable = e => ch.push(e.data); rec.onstop = () => { save(URL.createObjectURL(new Blob(ch, { type: m })), 'gear.' + (m.includes('mp4') ? 'mp4' : 'webm')); rec = null; $('#film').classList.remove('on'); $('#film span').textContent = 'Record video'; }; rec.start(); $('#film').classList.add('on'); $('#film span').textContent = 'Stop recording'; }
 let sayT; const say = t => { const e = $('#say'); e.textContent = t; e.hidden = false; clearTimeout(sayT); sayT = setTimeout(() => e.hidden = true, 2600); };
@@ -319,19 +339,19 @@ let sayT; const say = t => { const e = $('#say'); e.textContent = t; e.hidden = 
 // --- controls ------------------------------------------------------------------------------------------
 function sync() {
   if (!D) return; const k = D.head.kind; $$('#tabs button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.t === tab); b.hidden = k === 'geometry' || (b.dataset.t === 'build' && k !== 'ring'); }); $('#tabs').hidden = k === 'geometry';
-  const pr = tab === 'process', bu = tab === 'build'; $('#time').hidden = !(pr || bu); $('#pInfo').hidden = !pr; $('#mini').hidden = !bu; $$('[data-for]').forEach(e => e.hidden = !e.dataset.for.split(' ').includes(k === 'geometry' ? 'geometry' : tab)); $('#scaleBox').hidden = !bu;
-  const s = $('#seek'); if (pr) { s.max = D.head.timing.t_end; s.step = .05; s.value = S.t; } if (bu) { s.max = D.z; s.step = 1; s.value = S.built; $('#clock').textContent = `${S.built} of ${D.z} gaps`; } $('#play').textContent = S.play ? 'Pause' : 'Play'; $('#gapNo').textContent = `Gap ${S.gap + 1} of ${D.z}`; $('#gapBox').hidden = !pr || k === 'heat'; $('#speedBox').hidden = !pr;
-  const [g0, g1] = D.head.info.gear_layers; $('#at').max = g1 - g0 - 1; $('#at').value = S.at; $('#atV').textContent = (D.head.z[g0 + S.at] - D.head.z[g0]).toFixed(1) + ' mm'; $('#atBox').hidden = S.sec !== 'across'; $('#plotK').hidden = S.sec !== 'gap' || !D.a.f_HV; $('#secBox').hidden = $('#sizeBox').hidden = bu; if (bu) S.meas = false; $('#wedgeBox').hidden = S.show !== 'ring' || S.sec !== 'off'; $('#wedge').max = D.z - 2; $('#wedgeV').textContent = S.wedge ? `${S.wedge} pitches` : 'closed'; $$('#sec button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.sec)); $$('#wire button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.wire)); $('#meas').setAttribute('aria-pressed', S.meas); $('#measT').hidden = !S.meas; $('#scaleV').textContent = S.scale ? `${S.scale}×` : 'off';
+  const pr = tab === 'process', bu = tab === 'build'; $('#time').hidden = !(pr || bu && !D.sector); $('#pInfo').hidden = !pr; $('#mini').hidden = !bu || D.sector; $$('[data-for]').forEach(e => e.hidden = !e.dataset.for.split(' ').includes(k === 'geometry' ? 'geometry' : tab)); $('#scaleBox').hidden = !bu;
+  const s = $('#seek'); if (pr) { s.max = D.head.timing.t_end; s.step = .05; s.value = S.t; } if (bu) { s.max = D.nG; s.step = 1; s.value = S.built; $('#clock').textContent = `${S.built} of ${D.nG} gaps`; } $('#play').textContent = S.play ? 'Pause' : 'Play'; $('#gapNo').textContent = `Gap ${S.gap + 1} of ${D.nG}`; $('#gapBox').hidden = !pr || k === 'heat'; $('#speedBox').hidden = !pr;
+  const [g0, g1] = D.head.info.gear_layers; $('#at').max = g1 - g0 - 1; $('#at').value = S.at; $('#atV').textContent = (D.head.z[g0 + S.at] - D.head.z[g0]).toFixed(1) + ' mm'; $('#atBox').hidden = S.sec !== 'across'; $('#plotK').hidden = S.sec !== 'gap' || !D.a.f_HV; $('#secBox').hidden = $('#sizeBox').hidden = bu; if (bu) S.meas = false; $('#wedgeBox').hidden = S.show !== 'ring' || S.sec !== 'off' || D.sector; $('#body').parentElement.hidden = $('#dims').parentElement.hidden = D.sector; $('#views button').textContent = D.sector ? 'Whole part' : 'Whole gear'; $('#show button').textContent = D.sector ? 'Whole part' : 'Whole gear'; $('#wedge').max = D.z - 2; $('#wedgeV').textContent = S.wedge ? `${S.wedge} pitches` : 'closed'; $$('#sec button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.sec)); $$('#wire button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.wire)); $('#meas').setAttribute('aria-pressed', S.meas); $('#measT').hidden = !S.meas; $('#scaleV').textContent = S.scale ? `${S.scale}×` : 'off';
   for (const [id, key] of TOG) $(id).checked = S[key]; $$('#show button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.show)); $$('#look button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.look)); $('#scale').value = S.scale; $('#speed').value = S.speed;
 }
 const TOG = [['#sizes', 'sizes'], ['#plotOn', 'plot'], ['#ghost', 'ghost'], ['#dims', 'dims'], ['#body', 'body'], ['#machine', 'machine'], ['#spin', 'spin'], ['#flip', 'flip'], ['#follow', 'follow'], ['#isoOn', 'iso']]; S.follow = true;
 /** The fields offered on a tab: hardening on Result, displacement on Distortion. */
 function fieldList() {
-  const a = D.a, shape = f => /^d\d$/.test(f), grp = {}; for (const [k, d] of Object.entries(FIELDS)) if (tab === 'build' ? shape(k) && a.cU : !shape(k) && (k === 'steel' || a['f_' + k])) (grp[d[3]] ??= []).push(`<option value="${k}">${d[0]}</option>`);
+  const a = D.a, shape = f => /^d\d$/.test(f), grp = {}; for (const [k, d] of Object.entries(FIELDS)) if (tab === 'build' ? shape(k) && D.Rn : !shape(k) && (k === 'steel' || a['f_' + k])) (grp[d[3]] ??= []).push(`<option value="${k}">${d[0]}</option>`);
   $('#field').innerHTML = Object.entries(grp).map(([g, o]) => `<optgroup label="${g}">${o.join('')}</optgroup>`).join(''); if (tab !== 'process' && !$(`#field option[value="${S.field}"]`)) { S.field = tab === 'build' ? 'd1' : 'HV'; S.lo = S.hi = null; } $('#field').value = S.field;
 }
 const flips = { result: true, build: true, process: false };
-function setTab(t) { tab = t; S.flip = flips[t] && D.head.internal; S.play = t === 'process' && !shotsWanted; if (t === 'build') S.built = D.z; if (t === 'build') S.sec = 'off'; picks = []; if (S.sec === 'across') S.flip = true; S.show = t === 'result' || S.sec !== 'off' ? 'five' : 'ring'; S.scale = 150; fieldList(); if (pin) { pin.remove(); pin = null; } build(); paint(); moment(); toolG.visible = t === 'process'; visible(); dims(); if (t === 'build') paintBuild(); sync(); }
+function setTab(t) { tab = t; S.flip = flips[t] && D.head.internal; S.play = t === 'process' && !shotsWanted; if (t === 'build') S.built = D.nG; if (t === 'build') S.sec = 'off'; picks = []; if (S.sec === 'across') S.flip = true; S.show = t === 'result' && !D.sector || S.sec !== 'off' ? 'five' : 'ring'; S.scale = 150; fieldList(); if (pin) { pin.remove(); pin = null; } build(); paint(); moment(); toolG.visible = t === 'process'; visible(); dims(); if (t === 'build') paintBuild(); sync(); }
 $$('#tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.t); if (S.sec !== 'off') view('sec'); else if (b.dataset.t === 'process') view('gap'); else view('iso'); });
 $$('#views button').forEach(b => b.onclick = () => view(b.dataset.v)); $$('#show button').forEach(b => b.onclick = () => { if ((S.show === 'ring') !== (b.dataset.v === 'ring')) S.scale = b.dataset.v === 'ring' ? 150 : 25; S.show = b.dataset.v; build(); paint(); visible(); dims(); sync(); view(S.sec !== 'off' ? 'sec' : S.show === 'ring' ? 'iso' : 'gap'); });
 $$('#look button').forEach(b => b.onclick = () => { S.look = b.dataset.v; paint(); sync(); });
@@ -339,11 +359,11 @@ const on = (id, f, ev = 'input') => $(id).addEventListener(ev, e => { f(e.target
 on('#field', e => { S.field = e.value; S.lo = S.hi = null; $('#lo').value = $('#hi').value = ''; paint(); }, 'change'); on('#map', e => { S.map = e.value || null; paint(); }, 'change'); on('#bands', e => { S.bands = +e.value; paint(); }, 'change'); on('#lo', e => { S.lo = e.value === '' ? null : +e.value; paint(); }, 'change'); on('#hi', e => { S.hi = e.value === '' ? null : +e.value; paint(); }, 'change');
 on('#scale', e => { S.scale = +e.value; paint(); visible(); sync(); }); let bt; const later = () => { clearTimeout(bt); bt = setTimeout(() => { build(); visible(); }, 60); }; on('#wedge', e => { S.wedge = +e.value; later(); }); on('#at', e => { S.at = +e.value; clearTimeout(bt); bt = setTimeout(() => { build(); sizes(); }, 30); });
 /** Open a section: lengthwise through the gap or the tooth, or across the gear at a distance from the scan start. */
-function section(v, keepView) { S.sec = v; picks = []; if (v !== 'off') { if (S.show === 'ring') S.show = 'five'; if (v === 'across') { S.flip = true; if (!S.at) S.at = Math.round((D.head.info.gear_layers[1] - D.head.info.gear_layers[0]) / 2); } else if (tab !== 'process') S.flip = flips[tab] && D.head.internal; } else { S.flip = flips[tab] && D.head.internal; if (tab === 'process' || D.head.kind === 'geometry') S.show = 'ring'; } visible(); build(); paint(); moment(); dims(); sync(); if (!keepView) view(v === 'off' ? (tab === 'process' ? 'gap' : 'iso') : 'sec'); }
+function section(v, keepView) { S.sec = v; picks = []; if (D.sector && cutting()) S.gap = Math.min(S.gap, D.nP - 1); if (v !== 'off') { if (S.show === 'ring') S.show = 'five'; if (v === 'across') { S.flip = true; if (!S.at) S.at = Math.round((D.head.info.gear_layers[1] - D.head.info.gear_layers[0]) / 2); } else if (tab !== 'process') S.flip = flips[tab] && D.head.internal; } else { S.flip = flips[tab] && D.head.internal; if (tab === 'process' || D.head.kind === 'geometry' || D.sector) S.show = 'ring'; } visible(); build(); paint(); moment(); dims(); sync(); if (!keepView) view(v === 'off' ? (tab === 'process' ? 'gap' : 'iso') : 'sec'); }
 $$('#sec button').forEach(b => b.onclick = () => section(b.dataset.v)); $$('#wire button').forEach(b => b.onclick = () => { S.wire = b.dataset.v; build(); sync(); });
 $('#meas').onclick = () => { S.meas = !S.meas; picks = []; if (pin) { pin.remove(); pin = null; } sizes(); sync(); };
 for (const [id, k] of TOG) on(id, e => { S[k] = e.checked; for (const o of ringG.userData.ghost) if (o) o.visible = S.ghost; if (k === 'iso') paint(); if (k === 'body') { build(); if (S.show === 'ring') view('iso'); } visible(); moment(); dims(); if (k === 'flip' && S.sec !== 'off') view('sec'); else if (k === 'flip') { flips[tab] = S.flip; view(S.show === 'ring' && tab !== 'process' ? 'iso' : 'gap'); } }, 'change');
-on('#seek', e => { if (tab === 'process') { S.t = +e.value; moment(); } else { S.built = +e.value; states(); paintBuild(); } }); on('#speed', e => S.speed = +e.value, 'change'); $('#play').onclick = () => { S.play = !S.play; if (S.play && tab === 'build' && S.built >= D.z) S.built = 0; if (S.play && tab === 'process' && S.t >= D.head.timing.t_end - .1) S.t = 0; sync(); };
+on('#seek', e => { if (tab === 'process') { S.t = +e.value; moment(); } else { S.built = +e.value; states(); paintBuild(); } }); on('#speed', e => S.speed = +e.value, 'change'); $('#play').onclick = () => { S.play = !S.play; if (S.play && tab === 'build' && S.built >= D.nG) S.built = 0; if (S.play && tab === 'process' && S.t >= D.head.timing.t_end - .1) S.t = 0; sync(); };
 $('#prev').onclick = () => { const g = nextGap(-1); if (g !== null) setGap(g, true); }; $('#next').onclick = () => { const g = nextGap(1); if (g !== null) setGap(g, true); };
 $('#png').onclick = () => { save(picture().toDataURL('image/png'), 'gear.png'); }; $('#film').onclick = film; $('#rep').onclick = () => { send({ id: Date.now(), png: picture().toDataURL('image/jpeg', .9), caption: caption() }); say('Picture added to the report'); };
 $('#full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('#app').requestFullscreen().catch(() => say('Full screen is blocked here.'));
@@ -358,11 +378,11 @@ async function load(src) {
 }
 function show(q) {
   { const [g0, g1] = q.head.info.gear_layers, H = q.head; q.nl = g1 - g0; q.mid = (H.gear_zone[0] + H.gear_zone[1]) / 2; q.band = H.band; }
-  const same = D && D.head.internal === q.head.internal && Math.abs(D.head.r_root / q.head.r_root - 1) < .3 && D.head.kind === q.head.kind; for (const k of ['uBasis', 'uCoef', 'uF', 'uT1', 'uT2', 'uHv1', 'uOx', 'uTemper']) { U[k].value?.dispose(); U[k].value = blank(); }
-  D = q; const a = D.a, h = D.head; D.n = a.p.length / 3; D.z = h.ring.teeth; D.alpha = 2 * Math.PI / D.z; D.rng = {}; D.fieldTex = null; U.uN.value = D.n; S.gap = 0; S.t = 0; S.built = 0; S.play = false; S.wedge = 0; $('#wedge').value = 0; picks = []; S.sec = 'off'; S.at = 0; if (pin) { pin.remove(); pin = null; }
-  if (a.cU) { D.coef = new Float32Array(D.z * a.cU.shape[1]); U.uBasis.value = vec3tex(a.B); U.uCoef.value = tex(D.coef, a.cU.shape[1], D.z, THREE.RedFormat, THREE.FloatType); if (a.temper) U.uTemper.value = vec3tex(a.temper); }
+  const same = D && D.head.internal === q.head.internal && Math.abs(D.head.r_root / q.head.r_root - 1) < .3 && D.head.kind === q.head.kind && !D.head.sector === !q.head.sector && (!q.head.sector || Math.abs(D.head.sector.teeth / D.head.ring.teeth * q.head.ring.teeth / q.head.sector.teeth - 1) < .1); for (const k of ['uBasis', 'uCoef', 'uF', 'uT1', 'uT2', 'uHv1', 'uOx', 'uTemper']) { U[k].value?.dispose(); U[k].value = blank(); }
+  D = q; const a = D.a, h = D.head; D.n = a.p.length / 3; D.z = h.ring.teeth; D.alpha = 2 * Math.PI / D.z; D.sector = !!h.sector; D.nP = D.sector ? h.sector.teeth : D.z; D.nG = D.sector ? D.nP + 1 : D.z; D.ends = D.sector && a.cend.some(x => x); D.off = D.sector ? D.nP * D.alpha / 2 : 0; root.rotation.z = D.off; D.Rn = (a.cP || a.cU)?.shape[1] || 0; if (D.sector) S.body = false; D.rng = {}; D.fieldTex = null; U.uN.value = D.n; S.gap = 0; S.t = 0; S.built = 0; S.play = false; S.wedge = 0; $('#wedge').value = 0; picks = []; S.sec = 'off'; S.at = 0; if (pin) { pin.remove(); pin = null; }
+  if (D.Rn) { const rows = D.sector ? D.nP + 1 : D.z; D.coef = a.cP ? new Float32Array(a.cP) : new Float32Array(rows * D.Rn); U.uBasis.value = vec3tex(a.B); U.uCoef.value = tex(D.coef, D.Rn, rows, THREE.RedFormat, THREE.FloatType); if (a.temper) U.uTemper.value = vec3tex(a.temper); }
   if (a.T1) { U.uT1.value = scalar(a.T1); if (a.T2) U.uT2.value = scalar(a.T2); U.uHv1.value = scalar(a.hv1); U.uOx.value = scalar(a.f_Tmax); D.Tpeak = values('Tmax')[1]; U.uAmb.value = h.process.initial_temperature; U.uHv0.value = values('HV')[0]; }
-  const first = !token0; token0 = true; tab = 'result'; S.flip = flips.result && h.internal; if (h.kind === 'geometry') S.show = 'ring'; else if (!same || first) S.show = 'five'; fieldList();
+  const first = !token0; token0 = true; tab = 'result'; S.flip = flips.result && h.internal; if (h.kind === 'geometry' || D.sector) S.show = 'ring'; else if (!same || first) S.show = 'five'; fieldList();
   machine(); build(); paint(); toolG.visible = false; visible(); dims(); sync(); size(); if (!same) view('iso', true); dirty = true;
 }
 const send = v => parent.postMessage({ isStreamlitMessage: true, type: 'streamlit:setComponentValue', value: v, dataType: 'json' }, '*');

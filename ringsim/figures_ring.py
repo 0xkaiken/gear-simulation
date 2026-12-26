@@ -10,7 +10,7 @@ NAME = dict(De="De", A="A", C="C (tooth tips)", root="Tooth root", DL="DL (racew
 BLUE, ORANGE, GREY = "#0B5FA5", "#C2540A", "#6B6B6B"
 
 
-def view(o): return dict(ring=o["ring"], gm=o["model"].gm, u=o["u"], measures=o["measures"])
+def view(o): return dict(ring=o["ring"], gm=o["model"].gm, u=o["u"], measures=o["measures"], ends=o.get("ends"))
 
 
 def _outline(gm, ring):
@@ -73,12 +73,36 @@ def tooth_shape(o, plt):
     ax[1].set_title("Flank along the height, pitch circle", loc="left"); ax[1].legend(frameon=False); ax[1].margins(.06); return fig
 
 
+def arc_shape(o, plt):
+    """Sector gear seen from above, before and after, and the shift of its back surface along the arc."""
+    B, ring = o["measures"]["back"], o["ring"]; a = np.radians(B["angle_deg"]); R = ring.r_back; fig, ax = plt.subplots(1, 2, figsize=(9.5, 3.9), layout="constrained", gridspec_kw=dict(width_ratios=[1.2, 1]))
+    f = float(f"{0.06 * R * max(np.sin(min(a.max(), np.pi / 2)), .3) / max(np.abs(B['radial']).max(), 1e-9):.0e}"); s = 1 if ring.internal else -1; y0 = R * np.cos(a.max())
+    for r, d, k in ((R, 0, dict(ls="--", color=GREY, lw=1.4, label="before")), (R, f * B["radial"], dict(color=BLUE, lw=1.8, label=f"after, change drawn {f:.0f} times larger"))):
+        ax[0].plot((r + d) * np.sin(a), (r + d) * np.cos(a) - y0, **k)
+    for r, n in ((ring.r_tip, "tip circle"), (ring.r_root, "root circle")): ax[0].plot(r * np.sin(a), r * np.cos(a) - y0, color=GREY, lw=.8, alpha=.6)
+    ax[0].set_aspect("equal"); ax[0].margins(.05); ax[0].set_xlabel("Across the part (mm)"); ax[0].set_ylabel("Along its middle line (mm)"); ax[0].set_title("Back surface from above, tip and root circle thin", loc="left")
+    fig.legend(*ax[0].get_legend_handles_labels(), loc="outside lower center", ncols=2, frameon=False)
+    ax[1].plot(B["angle_deg"], B["radial"] * 1e3, color=BLUE, lw=1.6); ax[1].axhline(0, color=GREY, lw=.8); ax[1].margins(.04); ax[1].grid(axis="y", color="#E4E4E4", lw=.7)
+    ax[1].set_xlabel("Angle from the middle, scan of gaps from left to right (degrees)"); ax[1].set_ylabel("Radial shift (µm)"); ax[1].set_title("Back surface along the arc", loc="left"); return fig
+
+
+def along_teeth(o, plt):
+    """Pitch and thickness of every tooth of a sector gear."""
+    T = o["measures"]["teeth"]; n = np.arange(1, len(T["thickness"]) + 1); fig, ax = plt.subplots(2, 1, figsize=(6.5, 4.6), sharex=True, layout="constrained")
+    for k, c, m in (("left", BLUE, "o"), ("right", ORANGE, "s")): ax[0].plot(n[:-1] + .5, T[k]["single_pitch"] * 1e3, "-", marker=m, ms=4, lw=1.4, color=c, label=f"{k} flanks")
+    ax[0].legend(frameon=False, loc="best"); ax[0].set_ylabel("Pitch change (µm)"); ax[0].set_title("Distance to the next tooth, pitch circle", loc="left"); ax[1].plot(n, T["thickness"] * 1e3, "-o", ms=4, lw=1.4, color=BLUE)
+    ax[1].set_ylabel("Thickness change (µm)"); ax[1].set_title("Tooth thickness, pitch circle", loc="left"); ax[1].set_xlabel("Tooth, counted from the gap hardened first")
+    for x in ax: x.margins(.05, .12); x.grid(axis="y", color="#E4E4E4", lw=.7)
+    ax[1].xaxis.get_major_locator().set_params(integer=True); return fig
+
+
+SECTOR = dict(arc_shape=arc_shape, along_teeth=along_teeth, tooth_shape=tooth_shape)
 ALL = dict(ring_section=section_shape, around_ring=around_ring, tooth_shape=tooth_shape)
 def save_all(o, folder, tag=LABEL):
     import matplotlib.pyplot as plt
     from pathlib import Path
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True); out = []
     with plt.rc_context({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "savefig.dpi": 200}):
-        for n, f in ALL.items():
+        for n, f in (SECTOR if o.get("ends") is not None else ALL).items():
             fig = f(o, plt); fig.suptitle(tag, fontsize=9, color=GREY, x=0.99, ha="right"); fig.savefig(folder / f"{n}.png"); plt.close(fig); out.append(folder / f"{n}.png")
     return out

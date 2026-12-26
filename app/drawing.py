@@ -5,7 +5,7 @@ import io, time
 import numpy as np
 import gear
 from section import outline
-from ringsim.geometry import Ring, gap_profile
+from ringsim.geometry import gap_profile
 
 SCALES = [20, 10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100, 1 / 200]; INK, THIN, RED = "#12181e", "#3d4751", "#b3400a"
 NOTE = "Drawn by the program from the values entered in it. For checking the inputs, not for manufacture."
@@ -62,10 +62,11 @@ class Sheet:
 
 def draw(ring_dict, title="", section=None, label="Nothing calculated yet", steel=""):
     """The sheet. section: lengths of the hardened zone from section.load of a finished run."""
-    r = Ring(**ring_dict); g = gear.from_ring(ring_dict); S = Sheet(); inn = r.internal; s = 1 if inn else -1; z0, z1 = r.gear_zone; H = r.height; kind = g["kind"]; x, y, _, mid, rho = gap_profile(r, 300); al = 2 * np.pi / r.teeth
+    if gear.is_sector(ring_dict): return draw_sector(ring_dict, title, section, label, steel)
+    r = gear.build(ring_dict); g = gear.from_ring(ring_dict); S = Sheet(); inn = r.internal; s = 1 if inn else -1; z0, z1 = r.gear_zone; H = r.height; kind = g["kind"]; x, y, _, mid, rho = gap_profile(r, 300); al = 2 * np.pi / r.teeth
     L = gear.LABELS[kind]; rim = r.r_root + s * g["wall"]; tip, root, m = r.r_tip, r.r_root, r.module
     gap = np.c_[np.r_[-x[::-1], x[1:]], np.r_[y[::-1], y[1:]]]            # one gap from tip to tip, centre line at the top
-    rot = lambda q, a: np.c_[q[:, 0] * np.cos(a) + q[:, 1] * np.sin(a), -q[:, 0] * np.sin(a) + q[:, 1] * np.cos(a)]
+    rot = turned
 
     # --- the whole gear, seen along its axis ---
     edge = {"C": (r.Di / 2, "Shoulder"), "A": (r.De / 2, "Shoulder"), "De": (r.A / 2, "Body")}[kind]; out = max(tip, root, rim, edge[0] if kind != "De" else 0); k = S.k = _scale(2 * out, 2 * out, 128, 128); cx, cy = 84, 205; th = np.linspace(0, 2 * np.pi, 361); ring = lambda q, w, ls="-", c=INK: S.line(cx + k * q * np.sin(th), cy + k * q * np.cos(th), w, c, ls)
@@ -98,7 +99,49 @@ def draw(ring_dict, title="", section=None, label="Nothing calculated yet", stee
         mx = z0 + section["length"] * .5; dm = float(np.interp(section["length"] / 2, q, d)); S.leader(pt(mx, root + s * dm), (float(X(mx)) - 5, float(Y(root + s * dm)) + s * 11), f"{dm:.2f} deep", RED, True)
     S.title(float(X(H / 2)), max(top, back(2) if inn else far(2)) + 9, "Section A-A, along the gear", k); S.text(float(X(z0)), far(2), "Scan start", 6.5, color=THIN, ha="right"); S.text(float(X(z1)), far(2), "Scan end", 6.5, color=THIN, ha="left")
 
-    # --- teeth, enlarged ---
+    dr, df = _teeth(S, r, section, x, y, mid, rho)
+
+    # --- table and title block ---
+    T = [("Module", f_(m), "mm"), ("Number of teeth", str(r.teeth), ""), ("Pressure angle", f_(r.pressure_angle), "°"), ("Reference diameter", f_(2 * r.r_pitch), "mm"), ("Tooth tip diameter", f_(2 * tip), "mm"), ("Tooth root diameter", f_(2 * root), "mm"), ("Tooth head height", f_(r.addendum * m), "mm"), ("Tooth foot height", f_(r.dedendum * m), "mm"), ("Tooth height", f_(abs(root - tip)), "mm"), ("Pitch at the reference circle", f_(np.pi * m), "mm"), ("Root radius", f_(rho), "mm")] + ([("Profile shift coefficient", f"{r.profile_shift:+.3f}", "")] if r.profile_shift else []) + ([("Tooth thinning", f_(r.tooth_thinning), "mm")] if r.tooth_thinning else []) + [("Face width", f_(z1 - z0), "mm"), ("Total length", f_(H), "mm"), ("Steel behind the root", f_(g["wall"]), "mm"), (L[0].split(",")[0] + ", " + L[0].split(", ")[-1] if "," in L[0] else L[0], f_(g["shoulder"]), "mm"), ("Shoulder above the tips" if kind != "De" else "Step from root to body", f_(g["depth"]), "mm")]
+    return _table(S, T, title, section, label, steel, dr, df)
+
+
+def draw_sector(q, title="", section=None, label="Nothing calculated yet", steel=""):
+    """Sheet of a sector gear: the arc from the side, a section through the rim, the teeth and the table."""
+    r = gear.build(q); S = Sheet(); inn = r.internal; s = 1 if inn else -1; x, y, _, mid, rho = gap_profile(r, 300); al = 2 * np.pi / r.teeth; tip, root, m, back, H, n = r.r_tip, r.r_root, r.module, r.r_back, r.height, r.arc_teeth
+    gap = np.c_[np.r_[-x[::-1], x[1:]], np.r_[y[::-1], y[1:]]]; half = n * al / 2; end = r.end_length / r.r_pitch; w = half + end; arc = lambda q_, a, b, k=80: np.c_[q_ * np.sin(np.linspace(a, b, k)), q_ * np.cos(np.linspace(a, b, k))]
+    G = [turned(gap, (i - n / 2) * al) for i in range(n + 1)]; c = len(x) - 1
+    if not end: G[0], G[-1] = G[0][c:], G[-1][:c + 1]     # cut through the middle of the outer gaps
+    row = np.concatenate(([arc(tip, -w, np.arctan2(*G[0][0]), 20)] if end else []) + G + ([arc(tip, np.arctan2(*G[-1][-1]), w, 20)] if end else [])); O = np.r_[row, arc(back, w, -w)]; lo, hi = O.min(0), O.max(0); wide, high = hi - lo
+
+    # --- the part, seen along its axis ---
+    k = S.k = _scale(wide, high, 178, 92); cx, cy = 112, 222 - k * high / 2 + 4; mean = (lo[1] + hi[1]) / 2; X = lambda v: cx + k * v; Y = lambda v: cy + k * (v - mean); pt = lambda v: (float(X(v[0])), float(Y(v[1])))
+    S.line(X(np.r_[O[:, 0], O[0, 0]]), Y(np.r_[O[:, 1], O[0, 1]]), 1.2); C = arc(r.r_pitch, -w, w, 160); S.line(X(C[:, 0]), Y(C[:, 1]), .5, THIN, (0, (12, 3, 2, 3)))
+    top, bot = float(Y(hi[1])), float(Y(lo[1])); S.line([cx, cx], [bot - 5, top + 5], .5, THIN, (0, (14, 3, 2, 3)))
+    for v, e in ((1, top + 5), (-1, bot - 5)): S.line([cx, cx], [e, e + v * 5], 1.6); S.head(cx + 7, e + v * 4, 0, INK); S.line([cx, cx + 7], [e + v * 4] * 2, .7); S.text(cx - 4, e + v * 3, "A", 11, weight="bold", ha="center")
+    ra = max(tip, back); big = arc(ra, -w, w, 2) if w < np.pi / 2 else np.array([[lo[0], 0], [hi[0], 0]]); S.dim(pt(big[0]), pt(big[1]), bot - 16, f_(big[1, 0] - big[0, 0]))
+    lines = sorted([(tip, "Tooth tips"), (r.r_pitch, "Reference circle"), (root, "Tooth root"), (back, "Back surface")], key=lambda v: -v[0])
+    for i, (v, t) in enumerate(lines): a = w * (.9, .74, .58, .42)[i]; p = pt((v * np.sin(a), v * np.cos(a))); yy = top + 12 - 13 * i; S.leader(p, (float(X(hi[0])) + 8, yy), f"R{f_(v)}"); S.text(float(X(hi[0])) + 8.5, yy - 2.6, t, 6.5, color=THIN)
+    S.text(cx - k * wide / 2, bot - 24, f"{n} teeth of {r.teeth} on the full circle, {f_(np.degrees(2 * w))}° from end to end, " + (f"smooth length {f_(r.end_length)} mm at each end on the reference circle" if end else "cut through the middle of the outermost gaps"), 7.5)
+    S.title(cx, bot - 32, "Sector gear seen from the scan end", k)
+
+    # --- section through a tooth gap at the middle of the arc ---
+    lo_, hi_ = min(tip, root, back), max(tip, root, back); k = S.k = _scale(H, hi_ - lo_, 62, 52); ox, oy = 208, 75; X = lambda v: ox + k * (np.asarray(v, float) - H / 2); Y = lambda v: oy + k * (np.asarray(v, float) - (hi_ + lo_) / 2); pt = lambda a, b: (float(X(a)), float(Y(b)))
+    S.area(X([0, H, H, 0]), Y([root, root, back, back]), "///"); S.area(X([0, H, H, 0]), Y([tip, tip, root, root]), None, "none", 1.2); S.line(X([-3 / k, H + 3 / k]), [float(Y(r.r_pitch))] * 2, .5, THIN, (0, (12, 3, 2, 3)))
+    far = (lambda q_: float(Y(hi_)) + 8 * q_) if not inn else (lambda q_: float(Y(lo_)) - 8 * q_); bk = (lambda q_: float(Y(lo_)) - 8 * q_) if not inn else (lambda q_: float(Y(hi_)) + 8 * q_); S.dim(pt(0, tip), pt(H, tip), far(1), f_(H)); le = float(X(0)); S.dim(pt(0, tip), pt(0, root), le - 8, f_(abs(root - tip)), "y"); S.dim(pt(0, root), pt(0, back), le - 8, f_(r.rim), "y"); S.dim(pt(0, tip), pt(0, back), le - 17, f_(abs(back - tip)), "y")
+    if section and section["zone"]:
+        a, b = section["zone"]; q_, dep = outline(section); S.area(X(np.r_[q_, q_[::-1]]), Y(root + s * np.r_[dep, 0 * dep]), None, "#f3b58f", .9, RED, 3); S.dim(pt(a, root), pt(b, root), bk(1), f"{b - a:.0f} hardened", c=RED)
+        z = section["length"] / 2; dm = float(np.interp(z, section["x"], section["depth"])); S.leader(pt(z, root + s * dm), (float(X(z)) - 5, float(Y(root + s * dm)) + s * 9), f"{dm:.2f} deep", RED, True)
+    S.title(ox, float(Y(hi_)) + (20 if not inn else 18), "Section A-A, through a tooth gap", k); S.text(le - 1, far(1.9), "Scan start", 6.5, color=THIN, ha="left"); S.text(float(X(H)) + 1, far(1.9), "Scan end", 6.5, color=THIN, ha="right")
+    dr, df = _teeth(S, r, section, x, y, mid, rho)
+    T = [("Module", f_(m), "mm"), ("Teeth on the part", str(n), ""), ("Teeth on the full circle", str(r.teeth), ""), ("Pressure angle", f_(r.pressure_angle), "°"), ("Reference radius", f_(r.r_pitch), "mm"), ("Tooth tip radius", f_(tip), "mm"), ("Tooth root radius", f_(root), "mm"), ("Radius of the back surface", f_(back), "mm"), ("Tooth height", f_(abs(root - tip)), "mm"), ("Tooth head height", f_(r.addendum * m), "mm"), ("Tooth foot height", f_(r.dedendum * m), "mm"), ("Pitch at the reference circle", f_(np.pi * m), "mm"), ("Root radius", f_(rho), "mm")]
+    T += ([("Profile shift coefficient", f"{r.profile_shift:+.3f}", "")] if r.profile_shift else []) + ([("Tooth thinning", f_(r.tooth_thinning), "mm")] if r.tooth_thinning else []) + [("Face width", f_(H), "mm"), ("Rim behind the tooth root", f_(r.rim), "mm"), ("Smooth length at each end", f_(r.end_length), "mm"), ("Angle from end to end", f_(np.degrees(2 * w)), "°")]
+    return _table(S, T, title, section, label, steel, dr, df)
+
+
+def _teeth(S, r, section, x, y, mid, rho):
+    """Three teeth, enlarged, with their hardened layer. Returns the hardened depths of root and flank."""
+    inn = r.internal; s = 1 if inn else -1; al = 2 * np.pi / r.teeth; tip, root, m = r.r_tip, r.r_root, r.module; gap = np.c_[np.r_[-x[::-1], x[1:]], np.r_[y[::-1], y[1:]]]; rot = turned; dr = df = None
     w = 2.35 * al * r.r_pitch; dy = 2.25 * m + 1.3 * m; k = S.k = _scale(w, dy, 132, 66); cx, c0 = 92, 58; mean = r.r_pitch + s * .55 * m; X2 = lambda q: cx + k * q[:, 0]; Y2 = lambda q: c0 + k * (q[:, 1] - mean)
     T = np.concatenate([rot(gap, i * al) for i in (-1, 0, 1)]); a = np.linspace(1.5 * al, -1.5 * al, 60); T = T[(abs(np.arctan2(T[:, 0], T[:, 1])) < 1.17 * al)]; rb = root + s * 1.25 * m; ends = np.arctan2(T[[0, -1], 0], T[[0, -1], 1]); a = np.linspace(ends[1], ends[0], 60); B = np.c_[rb * np.sin(a), rb * np.cos(a)]; O = np.r_[T, B]
     S.area(X2(O), Y2(O), "///", w=0); S.line(X2(T), Y2(T), 1.6); a = np.linspace(-1.2 * al, 1.2 * al, 60); C = np.c_[r.r_pitch * np.sin(a), r.r_pitch * np.cos(a)]; S.line(X2(C), Y2(C), .5, THIN, (0, (12, 3, 2, 3)))
@@ -111,9 +154,14 @@ def draw(ring_dict, title="", section=None, label="Nothing calculated yet", stee
     half = float(np.interp(r.r_pitch, *(lambda o: (np.hypot(x, y)[o], np.arctan2(x, y)[o]))(np.argsort(np.hypot(x, y))))); a, b = pc(half, r.r_pitch), pc(al - half, r.r_pitch); S.dim(a, b, (a[1] + b[1]) / 2 + (1.2 if inn else -5), f_(2 * r.r_pitch * np.sin(al / 2 - half)))
     e = pc(-1.17 * al, tip)[0] - 6; S.dim((pc(-al / 2, tip)[0], pc(0, tip)[1]), (pc(-al, root)[0], pc(0, root)[1]), e, f_(abs(root - tip)), "y")
     f = (x[mid], y[mid]); p = (cx + k * f[0], c0 + k * (f[1] - mean)); S.leader(p, (cx - 6, p[1] - s * k * .8 * m), f"R{f_(rho)}", under=inn); S.title(cx, c0 + k * (max(abs(rb - mean), abs(tip - mean)) if inn else abs(tip - mean)) + (8 if inn else 22), "Teeth, seen along the axis", k)
+    return dr, df
 
-    # --- table and title block ---
-    T = [("Module", f_(m), "mm"), ("Number of teeth", str(r.teeth), ""), ("Pressure angle", f_(r.pressure_angle), "°"), ("Reference diameter", f_(2 * r.r_pitch), "mm"), ("Tooth tip diameter", f_(2 * tip), "mm"), ("Tooth root diameter", f_(2 * root), "mm"), ("Tooth head height", f_(r.addendum * m), "mm"), ("Tooth foot height", f_(r.dedendum * m), "mm"), ("Tooth height", f_(abs(root - tip)), "mm"), ("Pitch at the reference circle", f_(np.pi * m), "mm"), ("Root radius", f_(rho), "mm")] + ([("Profile shift coefficient", f"{r.profile_shift:+.3f}", "")] if r.profile_shift else []) + ([("Tooth thinning", f_(r.tooth_thinning), "mm")] if r.tooth_thinning else []) + [("Face width", f_(z1 - z0), "mm"), ("Total length", f_(H), "mm"), ("Steel behind the root", f_(g["wall"]), "mm"), (L[0].split(",")[0] + ", " + L[0].split(", ")[-1] if "," in L[0] else L[0], f_(g["shoulder"]), "mm"), ("Shoulder above the tips" if kind != "De" else "Step from root to body", f_(g["depth"]), "mm")]
+
+def turned(q, a): return np.c_[q[:, 0] * np.cos(a) + q[:, 1] * np.sin(a), -q[:, 0] * np.sin(a) + q[:, 1] * np.cos(a)]
+
+
+def _table(S, T, title, section, label, steel, dr, df):
+    """Table of the gear's data and the title block. Returns the finished figure."""
     if section and section["zone"]:
         a, b = section["zone"]; T += [None, ("Hardness limit", f_(section["limit"]), "HV"), ("Hardened length, root", f"{b - a:.0f}", "mm"), ("Soft at the scan start", f"{a:.0f}", "mm"), ("Soft at the scan end", f"{section['length'] - b:.0f}", "mm"), ("Hardened depth, root", f"{dr:.2f}", "mm")] + ([("Hardened depth, flank", f"{df:.2f}", "mm")] if df else [])
     tx, ty = 292, 278; S.text(tx, ty, "Gear data", 11, weight="bold"); yy = ty - 5
@@ -130,7 +178,7 @@ def of_run(run, sec=None):
     """Sheet of a finished run with its hardened zone."""
     import section
     from ui import label_note
-    s = sec or section.load(run); s = dict(s, flank_depth=float(run["res"]["key"]["depth_flank"])); return draw(run["case"]["ring"], run["case"]["title"], s, label_note(run)[0], run["case"]["material"]["name"])
+    s = sec or section.load(run); s = dict(s, flank_depth=float(run["res"]["key"]["depth_flank"])); return draw(gear.dims(run["case"]), run["case"]["title"], s, label_note(run)[0], run["case"]["material"]["name"])
 
 
 def thin(p, tol=.004):
@@ -162,9 +210,14 @@ def dxf(S):
         if op == "text": x, y, t, size, k = q; w, h = .55 * len(t) * .3528 * size / 2 + .8, .3528 * size / 2 + .4; x += {"center": 0, "right": -w}.get(k.get("ha"), w); w, h = (h, w) if k.get("rotation") else (w, h); rooms.append((x, y, w, h))
         elif op == "dim": a, b, at, t, i, *_ = q; w, h, v = .55 * len(t) * 2.82 / 2 + .8, 1.8, (a[i] + b[i]) / 2; rooms.append((v, at + 2, w, h) if i == 0 else (at - 2, v, h, w))
     rooms = [np.array([(x - w, y - h), (x + w, y - h), (x + w, y + h), (x - w, y + h)]) for x, y, w, h in rooms]
+    def open_at_texts(p):
+        """Pieces of a centre line that stay clear of the texts; the picture has a white field behind them, the DXF has not."""
+        n = np.maximum(np.ceil(np.hypot(*np.diff(p, axis=0).T) / .2).astype(int), 1); p = np.r_[np.concatenate([a + (b - a) * np.arange(k)[:, None] / k for a, b, k in zip(p[:-1], p[1:], n)]), p[-1:]]
+        hit = np.any([Path(o).contains_points(p) for o in rooms], axis=0); c = np.flatnonzero(np.diff(hit)) + 1; return [thin(v) for v, h in zip(np.split(p, c), hit[np.r_[0, c]]) if not h and len(v) > 1]
+
     for op, *q in S.ops:
         if op == "line":
-            p, w, c, ls = q; p = thin(p); lay = "HARDENED" if c == RED else "CENTRE" if ls != "-" and w <= .5 else "THIN" if w < .7 or c not in (INK,) else "OUTLINE"; m.add_lwpolyline(p, dxfattribs=dict(layer=lay, lineweight=weight(w), **(dict(linetype="DASHED") if ls != "-" and lay != "CENTRE" else {})))
+            p, w, c, ls = q; lay = "HARDENED" if c == RED else "CENTRE" if ls != "-" and w <= .5 else "THIN" if w < .7 or c not in (INK,) else "OUTLINE"; [m.add_lwpolyline(v, dxfattribs=dict(layer=lay, lineweight=weight(w), **(dict(linetype="DASHED") if ls != "-" and lay != "CENTRE" else {}))) for v in (open_at_texts(p) if lay == "CENTRE" else [thin(p)])]
         elif op == "area":
             p, hatch, face, w, edge = q; p = thin(p); red = edge == RED
             if hatch: h = m.add_hatch(dxfattribs=dict(layer="HATCH")); h.set_pattern_fill("ANSI31", scale=1.0); h.paths.add_polyline_path(p, is_closed=True, flags=1); [h.paths.add_polyline_path(o, is_closed=True, flags=16) for o in rooms if Path(p).contains_points(o).all()]

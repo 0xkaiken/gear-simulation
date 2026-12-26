@@ -1,6 +1,6 @@
 # Gear hardening simulator
 
-Predicts what induction hardening does to the gear of a slewing bearing ring: how deep and how hard the teeth become, and how much the ring changes in size and shape. It runs on your own Windows computer, for internal and external gears.
+Predicts what induction hardening does to the gear of a slewing bearing ring: how deep and how hard the teeth become, and how much the ring changes in size and shape. It runs on your own Windows computer, for internal gears, external gears and sector gears.
 
 > [!WARNING]
 > **Every result is uncalibrated, trend only.** No measured part has been loaded yet. Use it to compare designs, not to release a machining allowance.
@@ -22,6 +22,8 @@ Two finished example runs are included, so you can look at results before you ca
 ### 1. Enter the gear and the process
 
 Set the gear, heating, quench and steel. Every setting has its meaning beside it. You can also start from a preset, or load the gear from a CAD file or a technical drawing and check the values that were read.
+
+A sector gear is a separate arc-shaped part with teeth on its outer or inner side. Its start sizes are examples, and a calibration made with rings does not hold for it. [More about sector gears](docs/model.md#sector-gears)
 
 ![Design page](docs/images/design.jpg)
 
@@ -95,6 +97,7 @@ The program runs only on your computer. A CAD file or drawing that you load is r
 ## Read more
 
 - [Model, mesh and limits](docs/model.md): what is calculated and how
+- [Formulas and sources](docs/formulas.md): every calculation with its formula and where it comes from
 - [Calibration](docs/calibration.md): fit the model to measured rings
 - [Running without the interface](docs/command-line.md): batch files and command line
 - [Interface](app/README.md): pages, folders and how the ranges are made

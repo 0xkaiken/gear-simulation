@@ -25,7 +25,7 @@ vec3 fields(vec3 pos){
   vTemp = uAmb; if (s > 0.5 && s < 1.5) vTemp = frameT(uT1, uFr1, now); else if (s > 2.5 && s < 3.5) vTemp = frameT(uT2, uFr2, now);
   vOk = 1.0; vVal = 0.0;
   float ox = texelFetch(uOx, at(fin), 0).r; vOx = s > 3.5 ? ox : s > 1.5 ? texelFetch(uOx, at(now), 0).r : 0.0; if (s > 2.5 && s < 3.5) vOx = max(texelFetch(uOx, at(now == n ? m : n), 0).r, 0.0);
-  if (uKind == 1) { vVal = texelFetch(uF, at(fin), 0).r; vOk = s > 3.5 ? 1.0 : 0.0; }
+  if (uKind == 1) { vVal = texelFetch(uF, at(fin), 0).r; vOk = s > 3.5 && vVal > -9.0e3 ? 1.0 : 0.0; }
   else if (uKind == 2) { vec3 q = d * 1000.0; vVal = uComp == 0 ? length(q) : uComp == 1 ? q.x : uComp == 2 ? q.z : q.y; }
   else if (uKind == 3) vVal = vTemp;
   else if (uKind == 4) vVal = s > 3.5 ? texelFetch(uF, at(fin), 0).r : s > 2.5 ? texelFetch(uHv1, at(now == n ? m : n), 0).r : s > 1.5 ? texelFetch(uHv1, at(now), 0).r : uHv0;

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ringsim"
-version = "0.7.0"
+version = "0.8.0"
 description = "Tooth-gap induction hardening of slewing bearing rings (heat, hardened depth, ring distortion)"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26", "scipy>=1.11", "scikit-fem>=9", "matplotlib>=3.7", "pypardiso>=0.4.6"]

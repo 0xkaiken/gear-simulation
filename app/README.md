@@ -21,10 +21,11 @@ Only the gear is heat treated: the tooth gap down to the tooth root. The steel b
 - `app/solid.py`: the gear as a closed solid in a STEP file, as entered or with the calculated shape after hardening.
 - `app/loadgear.py`, `app/readgear.py`, `app/readdraw.py`: fill the design from a solid model (SLDPRT, STEP, STL) or from the text of a technical drawing (PDF, DXF, SLDDRW). Files are read on this computer only and are not kept.
 - `app/solidworks.py`: has the SOLIDWORKS of this computer write SLDDRW and SLDPRT and open SLDPRT, STEP and SLDDRW. Without SOLIDWORKS these buttons stay off.
+- `app/tex.py`: how formulas, symbols and units are typeset in the pages, the PDF and Excel. `app/mkformulas.py` writes `docs/formulas.md` from it.
 - `app/viewer_src/`: source of the 3D view. To rebuild: `npm install`, then `npm run build`.
 
 ## How the ranges are made
-Eight inputs that matter most are varied in coarse runs. The range holds 90 % of the combined effect, plus the mesh error found on the reference gear. Without those extra runs, the relative spread of the reference gear is used.
+Eight inputs that matter most are varied in coarse runs. The range holds 90 % of the combined effect, plus the mesh error found on the reference gear. Without those extra runs, the relative spread of the reference gear is used. A sector gear has no mesh error in its range yet, and an assumed 35 % without the extra runs.
 Machining allowance per side of a diameter: half of the largest size change, half of the largest ovality and a quarter of the largest taper in the range, times the safety factor. Faces: the largest flatness error.
 
 Tests: `python -m pytest tests/test_app.py`

@@ -637,6 +637,53 @@
  },
  {
   "group": "Stress and distortion",
+  "what": "Sector gear: a separate arc that is free at both ends",
+  "formula": "each tooth pitch and each smooth end condensed to its cut planes, S = K_bb - K_bi K_ii^-1 K_ib, then joined; permanent strain of the gaps as load",
+  "used_for": "Curvature, chord, twist, flatness, pitch and thickness of a sector gear",
+  "code": "sector.py: SectorPart, SectorChain; measure.py: measure_sector",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Guyan (1965), Reduction of stiffness and mass matrices, AIAA Journal",
+    "url": "https://doi.org/10.2514/3.2874",
+    "checked": "record only"
+   },
+   {
+    "cite": "Ueda, Fukuda, Tanigawa (1979), New Measuring Method of 3-Dimensional Residual Stresses Based on Theory of Inherent Strain",
+    "url": "https://doi.org/10.2534/jjasnaoe1968.1979.203",
+    "checked": "record only"
+   },
+   {
+    "cite": "Deng, Ma, Murakawa (2011), Finite Element Analysis of Welding Distortion in a Large Thin-plate Panel Structure, Transactions of JWRI 40(1), 89-100",
+    "url": "https://ir.library.osaka-u.ac.jp/repo/ouka/all/5503/jwri40_01_089.pdf",
+    "checked": "full text"
+   }
+  ],
+  "note": "The same inherent-strain method as for the ring, on an open arc. The two smooth ends take the heat and hardness of a normal gap. Checked: agrees with the same part meshed in one piece within 1 in 1,000,000 for six shapes and both hardening orders; even growth is exact; and an exact bending solution of our own (strain A + B ln r in all directions of the plane bends an open arc without stress, ur = r (A + B ln r - B), ut = B r a) is met within 1 %."
+ },
+ {
+  "group": "Stress and distortion",
+  "what": "Sector gear: change of shape not compared with measurements",
+  "formula": "",
+  "used_for": "Comparison that is still open",
+  "code": "none",
+  "basis": "own assumption",
+  "sources": [
+   {
+    "cite": "Aono, Sato, Inoue et al. (2022), Process of Straightening by Three-Point and Four-Point Bending for Curved Brass Rack, International Journal of Automation Technology 16(5), 598-608",
+    "url": "https://doi.org/10.20965/ijat.2022.p0598",
+    "checked": "abstract"
+   },
+   {
+    "cite": "Takeda (1961), Distortions of Comparatively Small-Sized Gears Caused by Induction Hardening, 1st Report, Transactions of the Japan Society of Mechanical Engineers 27(182), 1585-1594",
+    "url": "https://doi.org/10.1299/kikai1938.27.1585",
+    "checked": "abstract"
+   }
+  ],
+  "note": "We found no published values for sector gears hardened gap by gap. The two sources only treat related parts: brass racks that curve when their teeth are cut, and small full gears hardened by induction. Both were read as abstracts."
+ },
+ {
+  "group": "Stress and distortion",
   "what": "Size changes not yet compared with measurements",
   "formula": "",
   "used_for": "Comparison that is still open",

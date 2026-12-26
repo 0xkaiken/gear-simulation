@@ -14,6 +14,9 @@ The solver can be run from batch files or the command line. The interface (`star
 `setup.bat` must be run again after an update that needs new packages. Phase 2 needs `pypardiso`, which brings Intel's MKL library.
 
 Change any input in `case.json` with a text editor. `process_units` in that file lists units and allowed ranges.
+For a sector gear, a separate arc-shaped part with teeth, the block `ring` is replaced by `sector`. This writes such a case file and calculates it:
+`python -m ringsim.run_ring sector.json --sector --out results_sector`.
+
 Set `gear_location` to `C` (internal), `De` or `A`. `material.name` can be `42CrMo4 Q+T`, `42CrMo4 normalized`,
 `C45 Q+T`, `C45 normalized` or `50Mn normalized`. Any material value can be replaced under `material.overrides`.
 

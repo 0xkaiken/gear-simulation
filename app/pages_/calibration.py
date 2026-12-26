@@ -8,14 +8,14 @@ import store, ui
 from ringsim import calibrate as K, measured
 from ringsim.run_calibrate import KIND, value
 
-st.title("Calibration"); st.write("Load before and after measurements of hardened parts. The fit adjusts the most uncertain model values and then predicts each part from the others, so you see the error on a part it has never met.")
+st.title("Calibration"); st.caption("For gears with teeth all the way round. Sector gears can't be calibrated yet, so their results stay marked as uncalibrated."); st.write("Load before and after measurements of hardened parts. The fit adjusts the most uncertain model values and then predicts each part from the others, so you see the error on a part it has never met.")
 LOG, OUT = store.ROOT / "calibration.log", store.ROOT / "calibration.json"; S = st.session_state
 a, b = st.columns([1, 1.2], gap="large")
 with a:
-    st.subheader("1. Add a part"); runs = [r for r in store.runs()]; by = {r["id"]: r["title"] for r in runs}
+    st.subheader("1. Add a part"); runs = [r for r in store.runs() if "sector" not in store.read(store.RUNS / r["id"] / "case.json")]; by = {r["id"]: r["title"] for r in runs}
     src = st.selectbox("Design and recipe the part was made with", ["current"] + list(by), format_func=lambda i: "The design now open on the Design page" if i == "current" else by[i]); name = st.text_input("Part name", placeholder="R1")
     kind = st.radio("Measurements are", ["real", "synthetic"], format_func=dict(real="Real", synthetic="Made up, to try the method").get, horizontal=True)
-    if st.button("Create measurement sheet", disabled=not name.strip()):
+    if st.button("Create measurement sheet", disabled=not name.strip() or (src == "current" and "sector" in (S.get("case") or {}))):
         q = S.get("case") or store.default_case()
         if src != "current": q = store.read(store.RUNS / src / "case.json")
         q = {k: v for k, v in q.items() if k in ("ring", "process", "setup", "material", "hardness_limit_HV")}

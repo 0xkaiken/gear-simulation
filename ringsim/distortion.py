@@ -10,17 +10,19 @@ import time
 from dataclasses import asdict, dataclass
 import numpy as np
 from scipy.spatial import cKDTree
-from .geometry import Ring, build_mesh, gap_half_angle
+from .geometry import Ring, SectorGear, build_mesh, gap_half_angle
 from .materials import Material
+from .measure import align, measure, measure_sector
 from .mechanics import MechFEM, Model, State, _IJ
 from .process import Process
-from .ring import Chain, CyclicRing, fixture_springs, lame, plane_nodes, rest_of_ring
+from .ring import Chain, CyclicRing, face_area, fixture_springs, lame, plane_nodes, rest_of_ring
+from .sector import SectorChain, SectorPart, end_meshes, end_piece
 from .solver import simulate, temper, tempered
 
 import scipy.sparse as sp
 
 ORDERS = ("sequential", "skip")
-SETUP_RANGES = dict(fixture_stiffness=("N/m", 0, 1e13), bolt_holes=("-", 0, 400), bolt_hole_d=("mm", 0, 100),
+SETUP_RANGES = dict(fixture_stiffness=("N/m", 0, 1e13), fixture_inplane=("N/m", 0, 1e13), bolt_holes=("-", 0, 400), bolt_hole_d=("mm", 0, 100),
                     prior_hoop_stress=("MPa", -400, 400), tempering_temperature=("C", 20, 650),
                     tempering_time=("h", 0.0, 100), mech_dt=("s", 0.05, 2.0))
 
@@ -38,6 +40,7 @@ class Setup:
     tempering_time: float = 2.0         # hours
     mech_dt: float = 0.3                # s, stress step while the coil moves
     earlier_gaps: bool = True           # repeat the two gaps with the mean stress that all earlier gaps leave in the ring
+    fixture_inplane: float = 0.0        # N/m, sector gears only: hold in the plane of the part, spread over the same face; 0 = free to slide
 
     def __post_init__(self):
         if self.order not in ORDERS:
@@ -66,19 +69,26 @@ class Recorder:
 
 
 class GapModel:
-    """Mesh, finite elements and ring stiffness shared by all runs of one ring."""
+    """Mesh, finite elements and the stiffness of the rest of the part, shared by all runs of one ring or sector gear."""
     def __init__(self, ring, setup, h=3.0, h_ring=3.0, mesh=None, dz=1.0):
         self.ring, self.setup = ring, setup
         self.gm = mesh or build_mesh(ring, h=h, dz=dz); self.fem = MechFEM(self.gm.p, self.gm.t)
-        self.kw = dict(fixture=setup.fixture_stiffness or None, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d)
-        gm, n3 = self.gm, 3 * self.gm.p.shape[1]
-        self.chain = Chain(ring, h=h_ring, **self.kw)
+        gm, n3 = self.gm, 3 * self.gm.p.shape[1]; hold = (bool(setup.fixture_stiffness), bool(setup.fixture_inplane)); K = None
+        if isinstance(ring, SectorGear):
+            # the gap being hardened stands for one in the middle of the part; both sides end free
+            for k, v in (("tempering", setup.tempering), ("prior_hoop_stress", setup.prior_hoop_stress)):
+                if v: raise ValueError(f"{k} is not available for sector gears.")
+            a = face_area(gm, 0.0); area = ring.arc_teeth * a.sum() + (2 * face_area(end_piece(gm, ring), 0.0).sum() if ring.end_length else 0); q = (setup.fixture_stiffness / area, setup.fixture_inplane / area)
+            self.chain = SectorChain(ring, h=h_ring, springs=q); K = sp.diags(np.outer(a, [q[1], q[1], q[0]]).ravel()).tocsr() if any(q) else None
+        else:
+            if setup.fixture_inplane: raise ValueError("fixture_inplane is for sector gears. A ring holds its own shape in its plane.")
+            self.kw = dict(fixture=setup.fixture_stiffness or None, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d)
+            self.chain = Chain(ring, h=h_ring, **self.kw); K = fixture_springs(gm, ring, self.kw["fixture"]) if self.kw["fixture"] else None
         X = rest_of_ring(gm, self.chain, ring.teeth - 2)
-        if self.kw["fixture"]:
-            K = fixture_springs(gm, ring, self.kw["fixture"]); m = X.shape[0] - n3
-            X = X + sp.block_diag([K, sp.csr_matrix((m, m))]).tocsr()
+        if K is not None:
+            m = X.shape[0] - n3; X = X + sp.block_diag([K, sp.csr_matrix((m, m))]).tocsr()
         self.X = X; self.L, self.R = plane_nodes(gm)
-        self.fixed = np.concatenate([3 * self.L, self.pins(self.L, bool(self.kw["fixture"]))])
+        self.fixed = np.concatenate([3 * self.L, self.pins(self.L, *hold)])
         # mirror image of every integration point about the tooth centre line
         P = self.fem.gauss_points().reshape(-1, 3); a = 2 * np.pi / ring.teeth; c, s = np.cos(a), np.sin(a)
         self.Qm = np.array([[-c, s, 0], [s, c, 0], [0, 0, 1.0]])
@@ -87,10 +97,10 @@ class GapModel:
             raise RuntimeError("Sector mesh is not symmetric about the tooth.")
         self.nm = cKDTree(gm.p.T).query(gm.p.T @ self.Qm.T)[1]
 
-    def pins(self, L, fixture):
+    def pins(self, L, fixture, inplane=False):
         """Statically determinate supports on the symmetry plane; they carry no force."""
         p = self.gm.p; z0 = L[p[2, L] < 1e-9]; r = np.hypot(*p[:2, z0]); i, j = z0[r.argmax()], z0[r.argmin()]
-        return np.array([3*i + 1] if fixture else [3*i + 1, 3*i + 2, 3*j + 2])
+        return np.array(([] if inplane else [3*i + 1]) + ([] if fixture else [3*i + 2, 3*j + 2]), int)
 
     def mirror_tensor(self, e):
         q = e.reshape(-1, 6)[self.gpm]; A = np.empty((len(q), 3, 3))
@@ -153,10 +163,10 @@ def prior_stress(gmod):
     return s, e
 
 
-def inherent_force(fem, out):
-    """Nodal forces (cartesian) that the permanent strain exerts on the elastic ring."""
+def inherent_force(fem, out, cells=None):
+    """Nodal forces (cartesian) that the permanent strain exerts on the elastic part. cells: only of these cells."""
     Kb, G = lame(); e = 2 * G * out["state"].ep; e[..., :3] += (3 * Kb * out["eiso"])[..., None]
-    return fem.force(e)
+    return fem.force(e if cells is None else np.where(cells[None, :, None], e, 0.0))
 
 
 def ranks(order, z):
@@ -196,9 +206,10 @@ def earlier_gap_displacement(cr, U, order):
 
 def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt=0.1, h_ring=3.0, dz=1.0, verbose=False, progress=None):
     """Full chain. Returns a dict with the local runs, the ring displacement and its measures.
+    ring: a Ring or a SectorGear. A sector gear has u for its arc_teeth pitches and `ends`, its two smooth end pieces.
     Mesh: hexahedra with edges of h mm along the tooth surface and the scan, 0.27 h deep at the heated
     surface. Refine by h alone: every direction then follows."""
-    t0 = time.time(); ring, pr, setup = ring or Ring(), process or Process(), setup or Setup()
+    t0 = time.time(); ring, pr, setup = ring or Ring(), process or Process(), setup or Setup(); arc = isinstance(ring, SectorGear)
     mat = material if isinstance(material, Material) else Material(material or "42CrMo4 Q+T")
     say = lambda s: print(f"[{time.time()-t0:5.0f} s] {s}", flush=True) if verbose else None
     tell = lambda f: progress(f) if progress else None
@@ -218,25 +229,39 @@ def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt
     rec2 = Recorder(setup.mech_dt); r2 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec2, state0=start); say("gap 2 heat"); tell(.55)
     st2 = g.mirror_state(m1["state"], m1["eps"]); s1 = g.mirror_tensor(m1["stress"])
     m2 = stress_history(g, mat, few(rec2.out), st2, fem.force(s1), ph, verbose, "gap 2"); say("gap 2 stress"); tell(.8)
-    cr = CyclicRing(gm, fem, ring, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d)
-    f = (cr.Q @ inherent_force(fem, m2).ravel()).reshape(-1, 3)
-    U = cr.influence(f, lambda q: tell(.8 + .18*q)); say("ring response")
+    cr = SectorPart(gm, ring) if arc else CyclicRing(gm, fem, ring, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d); U = None
+    # what the finished gaps exert on the part: a pitch between two gaps, and for a sector gear the half behind its last gap
+    load = lambda m, cells=None: (cr.Q @ inherent_force(fem, m, cells).ravel()).reshape(-1, 3)
+    if arc: f2, f1 = load(m2), load(m1, cr.left)
+    else: U = cr.influence(load(m2), lambda q: tell(.8 + .18*q))
+    say("response of the part" if arc else "ring response")
     if setup.earlier_gaps:
-        Kb, G = lame(); E = [fem.strain((cr.Q.T @ q.ravel()).reshape(-1, 3)) for q in earlier_gap_displacement(cr, U, setup.order)]
+        Kb, G = lame(); E = [fem.strain((cr.Q.T @ q.ravel()).reshape(-1, 3)) for q in (cr.earlier(f2, f1, setup.order) if arc else earlier_gap_displacement(cr, U, setup.order))]
         def hooke(e): q = 2*G*e; q[..., :3] += ((Kb - 2*G/3) * e[..., :3].sum(-1))[..., None]; return q
         e, s = E[0], hooke(E[0]); de = E[1] - E[0]; st = State(fem); st.e0 = e
         if setup.prior_hoop_stress:
             s0, e0 = prior_stress(g); s = s + s0; st.e0 = e + e0
         m1 = stress_history(g, mat, rec.out, st, fem.force(s), p0, verbose, "gap 1, later")
         st2 = g.mirror_state(m1["state"], m1["eps"] + de); s1 = g.mirror_tensor(m1["stress"] + hooke(de))    # stress that came in between the two gaps
-        m2 = stress_history(g, mat, rec2.out, st2, fem.force(s1), ph, verbose, "gap 2, later"); U = cr.influence((cr.Q @ inherent_force(fem, m2).ravel()).reshape(-1, 3)); say("the same with the stress of earlier gaps")
-    u = superpose(cr, U, setup.order)
+        m2 = stress_history(g, mat, rec2.out, st2, fem.force(s1), ph, verbose, "gap 2, later"); say("the same with the stress of earlier gaps")
+        if arc: f2, f1 = load(m2), load(m1, cr.left)
+        else: U = cr.influence(load(m2))
+    if arc: u, ends = align(cr, *cr.displacement(cr.loads(f2, f1, setup.order)))
+    else: u = superpose(cr, U, setup.order)
     out = dict(ring=ring, material=mat, process=pr, setup=setup, model=g, heat1=r1, heat2=r2, gap1=m1, gap2=m2, cyclic=cr, influence=U, u=u, h=h, dt=dt, snaps1=rec.out, snaps2=rec2.out)
     if setup.tempering:
         out["u_before_tempering"] = u; out["temper"] = temper_ring(out); out["u"] = u + out["temper"]["du"]; say("tempering")
-    from .measure import measure
-    out["measures"] = measure(gm, ring, out["u"]); out["wall"] = time.time() - t0; out["warnings"] = warnings(out); tell(1.0)
+    if arc:
+        # an end piece is the half pitch behind a gap whose other side is not hardened: first pass
+        out["ends"] = [q | dict(u=e, HV=end_field(cr.end, r1.HV), Tmax=end_field(cr.end, r1.Tmax)) for q, e in zip(end_meshes(ring, gm, cr.end), ends)]
+    out["measures"] = measure_sector(cr, u, ends) if arc else measure(gm, ring, out["u"]); out["wall"] = time.time() - t0; out["warnings"] = warnings(out); tell(1.0)
     return out
+
+
+def end_field(end, v):
+    """A nodal field of the tooth pitch on an end piece; beyond the first half tooth it keeps the value of the tooth centre."""
+    i = np.where(end.same >= 0)[0]; mid = end.col[i].max(); at = {(l, r): v[end.same[k]] for k, l, r, c in zip(i, end.layer[i], end.row[i], end.col[i]) if c == mid}
+    return np.array([v[s] if s >= 0 else at[l, r] for s, l, r in zip(end.same, end.layer, end.row)])
 
 
 def temper_ring(o):
@@ -272,7 +297,7 @@ def warnings(o):
     p = o["gap2"]["state"].peeq.max()
     g = o["model"]; back = g.gm.node2d // g.gm.info["nc"] == 0; Tb = o["heat1"].Tmax[back].max()
     if Tb > 400:
-        out.append(f"The raceway side of the ring reaches {Tb:.0f} C. The wall behind the teeth is too thin for this recipe, or the scan is too slow.")
+        out.append(f"{'The back surface' if isinstance(o['ring'], SectorGear) else 'The raceway side of the ring'} reaches {Tb:.0f} C. The wall behind the teeth is too thin for this recipe, or the scan is too slow.")
     if p > 0.30:
         out.append(f"NOT USABLE: plastic strain reaches {100*p:.0f} %. The hot section gives way and the calculated shape has no meaning.")
     elif p > 0.10:

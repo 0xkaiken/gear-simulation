@@ -14,19 +14,19 @@ GROUPS = DIAMETERS + FACES + ("pins", "depth root", "depth flank")
 
 def summary(o, limit=550.0):
     """Compact arrays of one run_distortion result, lengths in mm."""
-    gm, ring, U = o["model"].gm, o["ring"], o["u"] * 1e3; S = surfaces(gm, ring); z = len(U); s = {"teeth": np.array(z)}
-    for n in DIAMETERS:
+    gm, ring, U = o["model"].gm, o["ring"], o["u"] * 1e3; S = surfaces(gm, ring); z = len(U); s = {"teeth": np.array(z)}; arc = ring.gear_location == "arc"      # a sector gear has no measurement table yet
+    for n in () if arc else DIAMETERS:
         if n not in S:
             continue
         i, w = S[n]; lay = gm.layer[i]; k = np.unique(lay); s[f"{n}/z"] = gm.z[k] * 1e3
         s[f"{n}/ur"] = np.stack([U[:, i[lay == q], 0] @ (w[lay == q] / w[lay == q].sum()) for q in k], 1)
         s[f"{n}/size"] = np.array(2e3 * np.hypot(*gm.p[:2, i]).mean())
-    for n, sign in zip(FACES, (-1, 1)):                               # + = metal stands proud of the face
+    for n, sign in () if arc else zip(FACES, (-1, 1)):                # + = metal stands proud of the face
         i, w = S[n]; r = np.hypot(*gm.p[:2, i]) * 1e3; e = np.linspace(r.min(), r.max() + 1e-9, 13)
         b = np.digitize(r, e) - 1; q = [k for k in range(12) if w[b == k].sum() > 0]
         s[f"{n}/r"] = np.array([r[b == k] @ w[b == k] / w[b == k].sum() for k in q])
         s[f"{n}/uz"] = sign * np.stack([U[:, i[b == k], 2] @ (w[b == k] / w[b == k].sum()) for k in q], 1)
-    s["pins"] = pin_shift(gm, ring, U)
+    if not arc: s["pins"] = pin_shift(gm, ring, U)
     zz, d = shd_along(o["heat2"], limit); s["depth/z"] = zz; s["depth/root"], s["depth/flank"] = d["root"], d["flank"]
     rows = table(o["measures"]); s["table/names"] = np.array([r[0] for r in rows]); s["table/values"] = np.array([r[1] for r in rows])
     p = o["gap2"]["state"].peeq.max(); s["peeq"] = np.array(p); s["warnings"] = np.array(o["warnings"], dtype=str); return s

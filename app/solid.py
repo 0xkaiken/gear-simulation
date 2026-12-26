@@ -106,6 +106,7 @@ def profile(ring, n=600):
 
 
 def as_entered(ring, name, note=""):
+    if fields.is_sector(ring): return sector_entered(ring, name, note)
     S = Step(); q = parts(ring); P, _, i, j, rho = profile(ring); z = ring.teeth; pitch = 2 * np.pi / z; sgn = q["s"]; levels = (q["free"], q["step"]); up = lambda z1, z0: np.array([0, 0, np.sign(z1 - z0)])
     f = P[j:]; f = f[np.linspace(0, len(f) - 1, 14).round().astype(int)]; a = P[i + (j - i) // 2]; cen = circle(P[i], a, P[j]); tf = np.r_[0, np.cumsum(np.hypot(*np.diff(f, axis=0).T))]; loops = [[], []]
     ang = lambda p, c=(0, 0): np.arctan2(p[1] - c[1], p[0] - c[0]); near = lambda b, a0: a0 + (b - a0 + np.pi) % (2 * np.pi) - np.pi
@@ -155,8 +156,10 @@ def displacement(run, scale=1.0):
 def after_hardening(run, name, note=UNCAL, scale=1.0, n=(8, 7, 9, 6, 5)):
     """Solid with the calculated shape. scale > 1 draws the distortion larger than it is.
     n: points on the fillet and on the flank, on the tip, along the tooth, across the faces, along the shoulder. The outline is met within 0.005 mm."""
-    from ringsim.geometry import Ring
-    ring = Ring(**run["case"]["ring"]); S = Step(); q = parts(ring); P, s, i, j, _ = profile(ring); z = ring.teeth; pitch = 2 * np.pi / z; sgn = q["s"]; shapes, C = displacement(run, scale); ns, nt, nz, nr, nh = n
+    import gear
+    ring = gear.build(gear.dims(run["case"]))
+    if fields.is_sector(ring): return sector_hardened(run, ring, name, note, scale, n[:4])
+    S = Step(); q = parts(ring); P, s, i, j, _ = profile(ring); z = ring.teeth; pitch = 2 * np.pi / z; sgn = q["s"]; shapes, C = displacement(run, scale); ns, nt, nz, nr, nh = n
     k = np.r_[0, np.linspace(s[i], s[j], ns + 1), s[j] + (s[-1] - s[j]) * np.linspace(0, 1, ns + 1)[1:] ** 1.6]; p = np.c_[np.interp(k, s, P[:, 0]), np.interp(k, s, P[:, 1])]; th, r = np.arctan2(p[:, 0], p[:, 1]), np.hypot(p[:, 0], p[:, 1]); tt = np.linspace(th[-1], pitch - th[-1], nt)
     # nominal lines across one pitch: from the left gap centre to the tip corner, the tip, and from the next corner to the next gap centre
     SEG = [(th, r), (tt, np.full(nt, ring.r_tip)), (pitch - th[::-1], r[::-1])]; par = [np.r_[-k[::-1], k[1:]], np.linspace(0, 1, nt)]; b, sh, fr, st, fa = (q[v] for v in ("back", "sh", "free", "step", "far")); L = lambda a, b, m: np.linspace(0, 1, m) * (b - a) + a
@@ -173,4 +176,96 @@ def after_hardening(run, name, note=UNCAL, scale=1.0, n=(8, 7, 9, 6, 5)):
             for Q, t_ in ((gap, par[0]), (tip, par[1])):
                 w = np.linspace(0, 1, Q.shape[1]); a, c = Q.shape[0] // 2, Q.shape[1] // 2; nrm = np.cross(Q[a + 1, c] - Q[a - 1, c], Q[a, c + 1] - Q[a, c - 1]); m = (kp + (.5 if t_ is par[1] else 0)) * pitch; rad = np.array([np.sin(m), np.cos(m), 0]); up = np.array([0, 0, np.sign(fr - fa)]); out = (-sgn * rad, up, sgn * rad, -up, -sgn * rad, up * (1 if sgn * (ring.r_tip - sh) > 0 else -1))[face]
                 A = make_interp_spline(t_, Q, 3); M = make_interp_spline(w, np.moveaxis(A.c, 1, 0), 3); S.face(S.surface(np.moveaxis(M.c, 0, 1), A.t, M.t), nrm @ out > 0, [[S.spline(Q[:, 0], t_), S.spline(Q[-1], w), S.spline(Q[:, -1], t_), S.spline(Q[0], w)]], out)
+    return S.text(name, note)
+
+
+def sector_entered(ring, name, note=""):
+    """Sector gear as entered: cylinders, planes and splines; the two ends are plane radial cuts."""
+    S = Step(); P, _, i, j, rho = profile(ring); n, H = ring.arc_teeth, ring.height; pitch = 2 * np.pi / ring.teeth; sgn = 1 if ring.internal else -1; w = n * pitch / 2 + ring.end_length / ring.r_pitch; levels = (0.0, H); loops = [[], []]
+    f = P[j:]; f = f[np.linspace(0, len(f) - 1, 14).round().astype(int)]; a = P[i + (j - i) // 2]; cen = circle(P[i], a, P[j]); tf = np.r_[0, np.cumsum(np.hypot(*np.diff(f, axis=0).T))]
+    ang = lambda p, c=(0, 0): np.arctan2(p[1] - c[1], p[0] - c[0]); near = lambda b, a0: a0 + (b - a0 + np.pi) % (2 * np.pi) - np.pi; at = lambda q, t: np.array([q * np.sin(t), q * np.cos(t)])
+
+    def side(mk, surf, sense, ends, out):
+        """Face standing on one piece of the outline; the pieces come in order, clockwise."""
+        c = [mk(h) for h in levels]; [L.append(e) for L, e in zip(loops, c)]; S.face(surf, sense, [[c[0], S.line(*[np.r_[ends[1], h] for h in levels]), c[1], S.line(*[np.r_[ends[0], h] for h in levels])]], np.r_[out, 0])
+
+    def round_(q, u, v, outward):
+        """Part of the circle q about the axis, from u to v; outward: +1 if the steel lies inside it."""
+        a0 = ang(u); m = (u + v) / 2; m = m / np.hypot(*m); side(lambda h: S.arc((0, 0), q, a0, near(ang(v), a0), h), S.cylinder((0, 0), q), outward > 0, (u, v), outward * m)
+
+    def half(t, m):
+        """Fillet and flank on one side (m = 1: clockwise) of the gap at angle t."""
+        R = lambda p: np.stack([m * p[..., 0] * np.cos(t) + p[..., 1] * np.sin(t), -m * p[..., 0] * np.sin(t) + p[..., 1] * np.cos(t)], -1); mid = at(1, t); c = R(cen); u, v = R(P[i]), R(P[j]); a0 = ang(u, c); F = R(f); sp = make_interp_spline(tf, F, 3); C = np.stack([np.c_[sp.c, np.full(len(sp.c), h)] for h in levels], 1); d = F[-1] - F[0]; nrm = np.array([d[1], -d[0]]); nrm = nrm * np.sign(nrm @ (mid * (F[0] @ mid) - F[0])); su = np.cross(np.r_[d, 0], [0, 0, H])[:2] @ nrm > 0
+        fillet = lambda: side(lambda h: S.arc(c, rho, a0, near(ang(v, c), a0), h), S.cylinder(c, rho), False, (u, v), c - R(a)); flank = lambda: side(lambda h: S.spline(np.c_[F, np.full(len(F), h)], tf), S.surface(C, sp.t, np.array([0., 0, 1, 1]), 3, 1), su, (F[0], F[-1]), nrm)
+        return (fillet, flank) if m > 0 else (flank, fillet), R(P[i]), R(P[-1])
+    last = at(ring.r_tip, -w) if ring.end_length else None
+    for g in range(n + 1):
+        t = (g - n / 2) * pitch; lo = hi = at(ring.r_root, t)
+        if g > 0 or ring.end_length: todo, lo, tip = half(t, -1); round_(ring.r_tip, last, tip, -sgn); [q() for q in todo]
+        rest = None
+        if g < n or ring.end_length: rest, hi, last = half(t, 1)
+        round_(ring.r_root, lo, hi, -sgn)
+        if rest: [q() for q in rest]
+    if ring.end_length: round_(ring.r_tip, last, at(ring.r_tip, w), -sgn)
+    back = [S.arc((0, 0), ring.r_back, np.pi / 2 - w, np.pi / 2 + w, h) for h in levels] if w < 1.5 else None
+    if back: arcs = [[b] for b in back]; pieces = [(np.pi / 2 - w, np.pi / 2 + w)]
+    else: pieces = [(np.pi / 2 - w, np.pi / 2), (np.pi / 2, np.pi / 2 + w)]; arcs = [[S.arc((0, 0), ring.r_back, u, v, h) for u, v in pieces] for h in levels]
+    for k, (u, v) in enumerate(pieces): e = [ring.r_back * np.array([np.cos(q), np.sin(q)]) for q in (u, v)]; m = np.array([np.cos((u + v) / 2), np.sin((u + v) / 2), 0]); S.face(S.cylinder((0, 0), ring.r_back), sgn > 0, [[arcs[0][k], S.line(np.r_[e[1], 0], np.r_[e[1], H]), arcs[1][k], S.line(np.r_[e[0], 0], np.r_[e[0], H])]], sgn * m)
+    first = ring.r_tip if ring.end_length else ring.r_root; cut = lambda t, h: S.line(np.r_[at(first, t), h], np.r_[at(ring.r_back, t), h])
+    for v in (-1, 1):
+        t = v * w; out = v * np.array([np.cos(t), -np.sin(t), 0]); o = np.r_[at(ring.r_back, t), 0]; ax = np.r_[at(1, t), 0]; pl = S.add(f"PLANE('',#{S.frame(o, tuple(out), tuple(ax))})"); S.face(pl, True, [[cut(t, 0.0), S.line(np.r_[at(ring.r_back, t), 0], np.r_[at(ring.r_back, t), H]), cut(t, H), S.line(np.r_[at(first, t), 0], np.r_[at(first, t), H])]], out)
+    for k, h in enumerate(levels): S.face(S.plane(h), k == 1, [[*loops[k], cut(w, h), *arcs[k], cut(-w, h)]], (0, 0, 1 if k else -1))
+    return S.text(name, note)
+
+
+def sector_displacement(run, scale=1.0):
+    """u(piece, theta, r, z) in mm (radial, along the circle, axial). piece: pitch number, -1 the first end, n the last one. theta counts from the first tooth gap."""
+    h, a = fields.unpack((run["folder"] / "view.bin").read_bytes()); n, n0, rp = h["sector"]["teeth"], h["info"]["nodes"], h["r_pitch"]; al = 2 * np.pi / h["ring"]["teeth"]; p = a["p"].astype(float); B = a["B"].astype(float); C = a["cP"].astype(float); made = {}
+
+    def field(key):
+        if key not in made:
+            i = np.arange(n0) if key == 0 else np.unique(a["hex"][a["cend"] == key]); q = p[i]; X = np.c_[np.arctan2(q[:, 0], q[:, 1]) * rp, np.hypot(q[:, 0], q[:, 1]), q[:, 2]]
+            if key == 2: X[:, 0] = (X[:, 0] + (0 if n * al < np.pi - .5 else 2 * np.pi * rp * (X[:, 0] < 0)))
+            V = np.moveaxis(B[:, i], 0, 1).reshape(len(i), -1); made[key] = (LinearNDInterpolator(X, V), cKDTree(X), V, X.min(0), X.max(0))
+        return made[key]
+
+    def u(piece, th, r, z_):
+        key = 1 if piece < 0 else 2 if piece >= n else 0; lin, tree, V, lo, hi = field(key); q = np.clip(np.stack([(np.asarray(th) - (piece * al if key == 0 else 0)) * rp, r, z_], -1).reshape(-1, 3), lo + 1e-6, hi - 1e-6); v = lin(q); bad = np.isnan(v[:, 0])
+        if bad.any(): d, i = tree.query(q[bad], 4); w = 1 / (d + 1e-9); v[bad] = (V[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+        return np.einsum("...rc,r->...c", v.reshape(*np.shape(th), -1, 3), C[n if key else piece]) * scale
+    return u
+
+
+def sector_hardened(run, ring, name, note, scale, n):
+    """Sector gear with its calculated shape: panels along the outline, each with the tooth surface, both faces and the back, and the two cut faces."""
+    S = Step(); P, s, i, j, _ = profile(ring); N, H = ring.arc_teeth, ring.height; al = 2 * np.pi / ring.teeth; sgn = 1 if ring.internal else -1; u = sector_displacement(run, scale); ns, nt, nz, nr = n; end = ring.end_length / ring.r_pitch
+    k = np.r_[0, s[i] / 2, np.linspace(s[i], s[j], ns + 1), s[j] + (s[-1] - s[j]) * np.linspace(0, 1, ns + 1)[1:] ** 1.6]; p = np.c_[np.interp(k, s, P[:, 0]), np.interp(k, s, P[:, 1])]; th, r = np.arctan2(p[:, 0], p[:, 1]), np.hypot(p[:, 0], p[:, 1]); tip = lambda a, b, m: (np.linspace(a, b, m), np.full(m, ring.r_tip)); ne = max(5, int(np.ceil(end * ring.r_pitch / 8)))
+    panels = [([(-1, *tip(-end, -th[-1], ne))], None)] if end else []; first = ring.r_tip if end else ring.r_root
+    for g in range(N + 1):
+        c = []
+        if g or end: c.append((g - 1, g * al - th[::-1], r[::-1]))
+        if g < N or end: c.append((g, g * al + th, r))
+        panels.append((c, np.r_[-k[::-1], k[1:]] if len(c) == 2 else k if g == 0 else -k[::-1]))
+        if g < N: panels.append(([(g, *tip(g * al + th[-1], (g + 1) * al - th[-1], nt))], None))
+    if end: panels.append(([(N, *tip(N * al + th[-1], N * al + end, ne))], None))
+    W = lambda m: np.linspace(0, 1, m); b = ring.r_back
+
+    def place(piece, t, q, z_): d = u(piece, t, q, z_); a = t - N * al / 2 + d[..., 1] / q; e = q + d[..., 0]; return np.stack([e * np.sin(a), e * np.cos(a), z_ + d[..., 2]], -1)
+
+    def grids(piece, t, q):
+        m = len(t); T = lambda c: np.repeat(np.asarray(t, float)[:, None], c, 1); R = lambda c: q[:, None] + (b - q)[:, None] * W(c); Z = np.tile(H * W(nz), (m, 1)); full = lambda v, c: np.full((m, c), float(v))
+        return [place(piece, T(nz), np.repeat(q[:, None], nz, 1), Z), place(piece, T(nr), R(nr), full(0, nr)), place(piece, T(nz), full(b, nz), Z), place(piece, T(nr), R(nr), full(H, nr))]
+
+    def skin(Q, t_, out):
+        w = W(Q.shape[1]); a, c = Q.shape[0] // 2, Q.shape[1] // 2; nrm = np.cross(Q[a + 1, c] - Q[a - 1, c], Q[a, c + 1] - Q[a, c - 1]); A = make_interp_spline(t_, Q, 3); M = make_interp_spline(w, np.moveaxis(A.c, 1, 0), 3)
+        S.face(S.surface(np.moveaxis(M.c, 0, 1), A.t, M.t), nrm @ out > 0, [[S.spline(Q[:, 0], t_), S.spline(Q[-1], w), S.spline(Q[:, -1], t_), S.spline(Q[0], w)]], out)
+    prev = None; start = None
+    for parts_, t_ in panels:
+        G = [grids(*c) for c in parts_]; F = G[0] if len(G) == 1 else [np.concatenate([x[:-1], (x[-1:] + y[:1]) / 2, y[1:]]) for x, y in zip(*G)]; t_ = W(len(F[0])) if t_ is None else t_
+        if prev is not None:
+            for x, y in zip(F, prev): x[0] = y[-1]
+        start = start or F; prev = F; m = parts_[0][1][-1] - N * al / 2; rad = np.array([np.sin(m), np.cos(m), 0]); up = np.array([0, 0, -1.0])
+        for Q, out in zip(F, (-sgn * rad, up, sgn * rad, -up)): skin(Q, t_, out)
+    for v, F, piece, t in ((-1, [x[0] for x in start], -1 if end else 0, -end), (1, [x[-1] for x in prev], N if end else N - 1, N * al + end)):
+        q = first + (b - first) * W(nr); Q = place(piece, np.full((nr, nz), t), np.repeat(q[:, None], nz, 1), np.tile(H * W(nz), (nr, 1))); Q[0], Q[-1], Q[:, 0], Q[:, -1] = F[0], F[2], F[1], F[3]; a = t - N * al / 2; skin(Q, W(nr), v * np.array([np.cos(a), -np.sin(a), 0]))
     return S.text(name, note)

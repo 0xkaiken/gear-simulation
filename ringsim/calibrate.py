@@ -12,7 +12,7 @@ import numpy as np
 from scipy.stats import t as student
 from . import LABEL, __version__
 from .distortion import Setup, run_distortion
-from .geometry import Ring
+from .geometry import Ring, part_of
 from .materials import Material
 from .observe import predict, summary
 from .process import RANGES, Process
@@ -52,7 +52,7 @@ def apply(case, x):
         if pr.get("control", "temperature") == "temperature": pr["target_temperature"] = clip("target_temperature", pr["target_temperature"] + f["heat"])
         else: pr["efficiency"] = clip("efficiency", pr["efficiency"] * np.exp(0.10 * f["heat"] / PARAMETERS["heat"][2]))
         pr["root_weight"] = clip("root_weight", pr["root_weight"] * f["root_weight"]); pr["quench_htc"] = clip("quench_htc", pr["quench_htc"] * f["quench"])
-    return Ring(**case["ring"]), mat, Process(**pr), Setup(**case.get("setup", {}))
+    return part_of(case), mat, Process(**pr), Setup(**case.get("setup", {}))
 
 
 # --- model runs, kept on disk ----------------------------------------------------------------------
@@ -65,7 +65,7 @@ def _code():
 
 
 def job(case, x, mesh):
-    q = dict(ring=case["ring"], material=case["material"], process=case["process"], setup=case.get("setup", {}), limit=float(case.get("hardness_limit_HV", 550)),
+    k = "sector" if "sector" in case else "ring"; q = dict({k: case[k]}, material=case["material"], process=case["process"], setup=case.get("setup", {}), limit=float(case.get("hardness_limit_HV", 550)),
              x=[round(float(v), 6) for v in x], mesh=mesh)
     return q, hashlib.sha256((json.dumps(q, sort_keys=True) + _code() + str(PARAMETERS)).encode()).hexdigest()[:20]
 
@@ -186,6 +186,7 @@ def fit(data, runner, mesh, coarse=COARSE, max_runs=4, say=print):
 
 def outside(case, cal, mesh):
     """Reasons why a calibration does not support this case. An empty list means it does."""
+    if "sector" in case: return ["a calibration with rings does not hold for a sector gear"]
     d = cal["domain"]; r = Ring(**case["ring"]); p = Process(**case["process"]); out = []
     if cal["data_kind"] != "real": out.append("the calibration used made-up measurements")
     if len(cal["rings"]) < MIN_RINGS: out.append(f"only {len(cal['rings'])} measured ring(s), {MIN_RINGS} are needed")

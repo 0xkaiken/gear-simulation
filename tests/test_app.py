@@ -52,7 +52,10 @@ def test_hardened_length():
     x = np.array([0., 10, 20, 30]); assert section.zone(x, np.array([300., 700, 700, 300]), 500) == (5, 25); assert section.zone(x, np.array([700.] * 4), 500) == (0, 30); assert section.zone(x, np.array([300.] * 4), 500) is None
 
 
-@pytest.mark.parametrize("kind", list(gear.KINDS))
+RINGS = [k for k in gear.KINDS if k not in gear.SECTOR]
+
+
+@pytest.mark.parametrize("kind", RINGS)
 def test_drawing_shows_the_entered_sizes(kind, run):
     g = dict(gear.START[kind], kind=kind, pressure_angle=20.0, addendum=1.0, dedendum=1.25, fillet=.38, face=43.0); f = drawing.draw(gear.to_ring(g), "Şöğüt"); t = [q.get_text() for q in f.axes[0].texts]; tip, root = gear.radii(g["module"], g["teeth"], kind == "C")
     for v in (43, g["shoulder"], 43 + g["shoulder"], g["wall"], g["depth"], abs(tip - root)): assert drawing.f_(v) in t, v
@@ -203,6 +206,23 @@ def test_gear_is_read_from_a_drawing(run):
     got = readdraw.read(sheet([("Modul", "mn", "8"), ("Zähnezahl", "z", "148"), ("Kopfkreisdurchmesser", "da", "1200 -0,5"), ("Zahnbreite", "b", "54,0")]), ".dxf")[0]; assert (got["kind"], got["module"], got["teeth"], got["face"]) == ("A", 8, 148, 54)
 
 
+def test_round_side_of_a_coarse_model():
+    """56 straight edges on a bore of 326.3 mm: the corners lie on the circle, the edges up to 0.5 mm inside it."""
+    t = (np.arange(readgear.RAYS) + .5) * 2 * np.pi / readgear.RAYS; w = np.pi / 56
+    assert abs(readgear.circle(326.3 * np.cos(w) / np.cos((t % (2 * w)) - w)) - 326.3) < .01
+
+
+def test_words_cut_by_a_font_change_are_read(tmp_path):
+    """A PDF made elsewhere cuts Turkish and German words at ş, ı, ğ and ff."""
+    import matplotlib.pyplot as plt
+    with plt.rc_context({"pdf.fonttype": 42}):
+        f = plt.figure(figsize=(8, 5))
+        for i, (n, v) in enumerate((("Modül", "m = 16"), ("Diş sayısı", "64"), ("Eingriffswinkel", "20°"), ("Diş üstü çapı", "Ø992"), ("Diş dibi çapı", "Ø1064"), ("Diş genişliği", "95 mm"), ("Profil kaydırma katsayısı", "+0,1"))): f.text(.1, .9 - .1 * i, n, size=8); f.text(.6, .9 - .1 * i, v, size=8)
+        f.savefig(tmp_path / "a.pdf"); plt.close(f)
+    got = readdraw.read((tmp_path / "a.pdf").read_bytes(), ".pdf")[0]
+    assert [got[k] for k in ("kind", "module", "teeth", "pressure_angle", "addendum", "dedendum", "face", "profile_shift")] == ["C", 16, 64, 20, 1, 1.25, 95, .1]
+
+
 def test_drawing_is_not_guessed():
     got, _, say, _ = readdraw.read(sheet([("Module 14",), ("Module 12",), ("M16",), ("B-B",)]), ".dxf"); assert all(v is None for v in got.values()) and any("several values" in t for t in say)
     with pytest.raises(ValueError, match="helix"): readdraw.read(sheet([("Helix angle", "12°")]), ".dxf")
@@ -223,7 +243,7 @@ def test_pages_open(page):
 def test_presets_draw(preset):
     from ringsim.process import Process
     from ringsim.distortion import Setup
-    c = store.read(preset); Process(**c["process"]); Setup(**c["setup"]); h, a = fields.unpack(fields.from_geometry(Ring(**c["ring"]), 3.0)); assert a["hex"].max() < len(a["p"])
+    c = store.read(preset); Process(**c["process"]); Setup(**c["setup"]); h, a = fields.unpack(fields.from_geometry(gear.build(gear.dims(c)), 3.0)); assert a["hex"].max() < len(a["p"])
 
 
 def test_every_result_page_shows_the_label():
@@ -246,8 +266,87 @@ def test_hardening_only(tmp_path):
 
 @pytest.mark.parametrize("preset", sorted(store.PRESETS.glob("*.json"), key=lambda p: p.name), ids=lambda p: p.stem)
 def test_gear_inputs_give_the_same_ring(preset):
-    a = store.read(preset)["ring"]; b = gear.to_ring(gear.from_ring(a)); x, y = Ring(**a), Ring(**b)
+    a = gear.dims(store.read(preset)); b = gear.to_ring(gear.from_ring(a))
+    if gear.is_sector(a): assert b == a; return
+    x, y = Ring(**a), Ring(**b)
     assert x.r_tip == pytest.approx(y.r_tip) and x.r_root == pytest.approx(y.r_root) and x.DL == pytest.approx(y.DL) and x.gear_zone == pytest.approx(y.gear_zone) and x.teeth == y.teeth
+
+
+def sector_shell(r):
+    """Triangles of a sector gear as a CAD program would give them."""
+    from ringsim.geometry import gap_profile
+    x,y,*_=gap_profile(r,300); i=np.unique(np.linspace(0,len(x)-1,160).astype(int)); th,R=np.arctan2(x[i],y[i]),np.hypot(x[i],y[i]); al=2*np.pi/r.teeth; n=r.arc_teeth; e=r.end_length/r.r_pitch; T,Q=[],[]
+    for g in range(n+1):
+        a=(g-n/2)*al
+        if g or e: T+=list(a-th[::-1]); Q+=list(R[::-1])
+        if g<n or e: s=1 if (g or e) else 0; T+=list(a+th[s:]); Q+=list(R[s:])
+        if g<n: f=np.linspace(th[-1],al-th[-1],6)[1:-1]; T+=list(a+f); Q+=[r.r_tip]*4
+    if e: w=n/2*al+e; f=np.linspace(0,1,30); T=list(-w+(T[0]+w)*f[:-1])+T+list(T[-1]+(w-T[-1])*f[1:]); Q=[r.r_tip]*29+Q+[r.r_tip]*29
+    T,Q=np.array(T),np.array(Q); at=lambda q,z:np.c_[q*np.sin(T),q*np.cos(T),np.full(len(T),z)]; L=[at(Q,0),at(Q,r.height),at(r.r_back,r.height),at(r.r_back,0)]; V=[]
+    for a,b in zip(L,L[1:]+L[:1]): V+=[np.stack([a[:-1],a[1:],b[1:]],1),np.stack([a[:-1],b[1:],b[:-1]],1)]
+    for k in (0,-1): p=[l[k] for l in L]; V.append(np.array([[p[0],p[1],p[2]],[p[0],p[2],p[3]]]))
+    return np.concatenate(V)
+
+
+SECTORS = [dict(kind=k) | o for k in gear.SECTOR for o in (dict(end_length=40.0), dict(), dict(module=6.0, teeth=200, arc_teeth=41, end_length=25.0, profile_shift=.3, addendum=1.3, dedendum=.95))]
+
+
+def sector_of(o): return gear.START[o["kind"]] | gear.ZERO | dict(module=10.0, teeth=90, arc_teeth=16, face=60.0, wall=40.0, end_length=0.0) | dict(pressure_angle=20.0, addendum=1.0, dedendum=1.25, fillet=.25) | o
+
+
+@pytest.mark.parametrize("o", SECTORS)
+def test_sector_gear_is_read_from_model_and_drawing(o):
+    """A separate arc-shaped part, turned and moved in space: every value comes back from the shape and from the program's own drawing."""
+    from scipy.spatial.transform import Rotation
+    g = sector_of(o); r = gear.build(gear.to_ring(g)); M = Rotation.from_euler("xyz", [70, 20, 10], degrees=True).as_matrix(); got = readgear.read(sector_shell(r) @ M.T + [100, -300, 50])[0]
+    for k, v in g.items(): assert got[k] == (v if isinstance(v, (str, int)) else pytest.approx(v, abs=.06)), k
+    f = drawing.draw(r.as_dict(), "Sector")
+    for e in ("dxf", "pdf"):
+        got = readdraw.read(drawing.save(f, e), "." + e)[0]
+        for k in ("kind", "module", "teeth", "arc_teeth", "face", "wall", "addendum", "dedendum"): assert got[k] == (g[k] if isinstance(g[k], (str, int)) else pytest.approx(g[k], abs=.02)), (e, k)
+
+
+@pytest.mark.parametrize("o", SECTORS)
+def test_sector_solid_is_closed(o):
+    g = sector_of(o); s = solid.as_entered(gear.build(gear.to_ring(g)), "sector", "x"); s = s if isinstance(s, str) else s.decode(); assert s.count("CLOSED_SHELL(") == 1
+    import re
+    use = re.findall(r"ORIENTED_EDGE\('',\*,\*,(#\d+),\.([TF])\.\)", s); n = {}
+    for e, d in use: n.setdefault(e, []).append(d)
+    assert use and all(sorted(v) == ["F", "T"] for v in n.values())     # every edge is shared by two faces, once each way
+
+
+def test_a_case_holds_a_ring_or_a_sector():
+    c = store.default_case(); q = gear.to_ring(sector_of(SECTORS[0])); gear.put(c, q); assert "ring" not in c and gear.dims(c) == q; d = gear.merge(store.default_case(), c); assert "ring" not in d; gear.put(d, store.default_case()["ring"]); assert "sector" not in d
+    with pytest.raises(ValueError): gear.to_ring(sector_of(dict(kind="SO", arc_teeth=89)))
+    assert dict((n, v) for n, v, _ in gear.rows(q))["Tooth tip radius"] == 460 and dict((n, v) for n, v, _ in gear.rows(gear.to_ring(sector_of(dict(kind="SI")))))["Tooth tip radius"] == 440
+
+
+def test_design_page_with_a_sector_gear():
+    from streamlit.testing.v1 import AppTest
+    t = AppTest.from_file(str(ROOT / "app" / "pages_" / "design.py"), default_timeout=60).run()
+    for k in gear.SECTOR:
+        next(q for q in t.selectbox if q.label == "Gear").select(k).run(); assert not t.exception, t.exception; names = {q.label for q in t.number_input}; assert {"Teeth on the part", "Teeth on the full circle", "Rim thickness behind the tooth root (mm)"} <= names and "Number of teeth" not in names
+        next(q for q in t.toggle if q.label.startswith("Smooth ends")).set_value(True).run(); assert not t.exception and not t.error; assert "Smooth length at each end (mm)" in {q.label for q in t.number_input} and t.session_state.case["sector"]["end_length"] > 0 and "ring" not in t.session_state.case
+    next(q for q in t.selectbox if q.label == "Gear").select("C").run(); assert not t.exception and "sector" not in t.session_state.case
+
+
+@pytest.mark.parametrize("o", SECTORS[:2])
+def test_sector_hardening_only(o, tmp_path):
+    c = gear.put(store.default_case(), gear.to_ring(sector_of(o))); c.update(title="Sector", kind="gear", ring_mesh=dict(h=5.0, dt=0.2, h_ring=3.0)); (tmp_path / "case.json").write_text(json.dumps(c)); assert worker.run(tmp_path) == 0
+    r = json.loads((tmp_path / "results.json").read_text()); assert r["key"]["depth_root"] > 1; h, a = fields.unpack((tmp_path / "view.bin").read_bytes()); assert h["sector"]["teeth"] == 16
+    with np.load(tmp_path / "series.npz") as z: s = {k: z[k] for k in z.files}
+    q = dict(id="x", folder=tmp_path, case=c, res=r, series=s, pictures=[]); report.pdf(q, tmp_path / "r.pdf"); report.excel(q, tmp_path / "r.xlsx"); assert (tmp_path / "r.pdf").read_bytes()[:4] == b"%PDF"
+
+
+def test_sector_distortion(tmp_path):
+    """A full run of a sector gear: the 3D file, the table, the report and the solid model tell the same story."""
+    c = gear.put(store.default_case(), gear.to_ring(sector_of(dict(kind="SO", module=14.0, teeth=60, arc_teeth=5, face=40.0, end_length=40.0)))); c.update(title="Sector", spread=False, ring_mesh=dict(h=6.0, dt=0.3, h_ring=8.0)); f = tmp_path / "s"; f.mkdir(); (f / "case.json").write_text(json.dumps(c)); assert worker.run(f) == 0
+    with np.load(f / "series.npz") as z: s = {k: z[k] for k in z.files}
+    q = dict(id="s", folder=f, case=c, res=json.loads((f / "results.json").read_text()), series=s, pictures=[]); rows, src = ranges.add(q); assert "35 %" in src and all(r["lo"] <= r["value"] <= r["hi"] for r in rows) and {r["part"] for r in rows} == {"gear", "body"} and len(ranges.main(rows)) == 10
+    h, a = fields.unpack((f / "view.bin").read_bytes()); n = h["info"]["nodes"]; U = np.tensordot(a["cP"], a["B"], 1); r = np.hypot(a["p"][:, 0], a["p"][:, 1]); back = np.abs(r - h["sector"]["back"]) < 1e-2; q0 = np.arctan2(a["p"][:, 0], a["p"][:, 1]); v = s["back_radial"]
+    for e, m in ((0, np.isclose(q0, q0[back].min())), (-1, np.isclose(q0, q0[back].max()))): i = back & m; assert i.sum() > 3 and U[5][i, 0].mean() == pytest.approx(v[e], abs=.004)      # both cut faces, mean over the height
+    A = ranges.allowance(rows); assert [x["place"] for x in A][0] == "Back surface" and len(A) == 5 and all(x["stock"] > 0 for x in A); report.pdf(q, f / "r.pdf"); report.excel(q, f / "r.xlsx")
+    b = solid.after_hardening(q, "x", scale=1); assert closed(b)
 
 
 def test_evidence_is_complete():
@@ -255,3 +354,17 @@ def test_evidence_is_complete():
     for q in I:
         assert q["basis"] in evidence.BASIS and q["group"] in evidence.GROUPS, q["what"]; assert q["sources"] or (q["basis"] == "own assumption" and q["note"]), q["what"]
         for s in q["sources"]: assert s["url"].startswith("https://") and s["cite"] and s["checked"], q["what"]
+
+
+def test_formulas_are_typeset():
+    """Every formula has LaTeX that the report can draw, and no typed-out symbol is left in the texts."""
+    import re, evidence, tex
+    from matplotlib.mathtext import MathTextParser
+    draw = MathTextParser("path").parse
+    for q in evidence.items():
+        f = q["formula"]; assert f in tex.EQ or not re.search(r"_|[\w)] = [\w(]|\b(delta|eps|rho|sigma|sqrt|exp|tau)\b", f.replace("kept share = share", "")), f
+        for t in (f, q["note"]): assert not re.search(r"\b(delta|eps|rho|sigma|tau|mu0)\b|\+-|\d C\b|m2K|\de-?\d", tex.uni(t)), t
+    for t in [t for L in tex.EQ.values() for t in L if t[0] != "@"] + [a for a, *_ in tex.SYMBOLS]: draw(f"${t}$")
+    assert not set(tex.EQ) - {q["formula"] for q in evidence.items()}      # nothing left over from an older text
+    assert tex.uni("rho 5e-5 1/K, W/m2K, Ac3 at 20 C, x^2") == "ρ 5×10⁻⁵ 1/K, W/(m²·K), Ac₃ at 20 °C, x²" and tex.md("Ms and 10 C") == "$M_{s}$ and 10 °C"
+    assert [(r.font.vertAlign if hasattr(r, "font") else None, str(r)) for r in tex.rich("Rp^2")] == [(None, "R"), ("subscript", "p"), ("superscript", "2")]
