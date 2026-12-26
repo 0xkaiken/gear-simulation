@@ -642,9 +642,9 @@ A sector gear is a separate arc-shaped part. It has no closed ring that holds it
 
 *Own assumption.*
 
-Coarse runs of the same design; no mesh part.
+Coarse runs of the same design, plus the mesh part of an example sector gear.
 
-No series of meshes was calculated for a sector gear, so the error of the mesh is not in its ranges. The settings for the mesh were tested on the reference gear, which is a full ring.
+The error of the mesh comes from five runs of one example sector gear (module 14, 12 of 60 teeth, outside) and is carried over to other parts in per cent. It is about twice as large as for a full ring.
 
 ### 90 % range of a result
 

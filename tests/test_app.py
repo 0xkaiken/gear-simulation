@@ -345,6 +345,7 @@ def test_sector_distortion(tmp_path):
     q = dict(id="s", folder=f, case=c, res=json.loads((f / "results.json").read_text()), series=s, pictures=[]); rows, src = ranges.add(q); assert "35 %" in src and all(r["lo"] <= r["value"] <= r["hi"] for r in rows) and {r["part"] for r in rows} == {"gear", "body"} and len(ranges.main(rows)) == 10
     h, a = fields.unpack((f / "view.bin").read_bytes()); n = h["info"]["nodes"]; U = np.tensordot(a["cP"], a["B"], 1); r = np.hypot(a["p"][:, 0], a["p"][:, 1]); back = np.abs(r - h["sector"]["back"]) < 1e-2; q0 = np.arctan2(a["p"][:, 0], a["p"][:, 1]); v = s["back_radial"]
     for e, m in ((0, np.isclose(q0, q0[back].min())), (-1, np.isclose(q0, q0[back].max()))): i = back & m; assert i.sum() > 3 and U[5][i, 0].mean() == pytest.approx(v[e], abs=.004)      # both cut faces, mean over the height
+    assert {r["name"] for r in rows} <= set(ranges.REF_S["mesh"]) and all(r["fine"] != r["value"] for r in rows if r["value"]) and "plus the error of the mesh" in ranges.about(c, src)      # every row has its own mesh error
     A = ranges.allowance(rows); assert [x["place"] for x in A][0] == "Back surface" and len(A) == 5 and all(x["stock"] > 0 for x in A); report.pdf(q, f / "r.pdf"); report.excel(q, f / "r.xlsx")
     b = solid.after_hardening(q, "x", scale=1); assert closed(b)
 

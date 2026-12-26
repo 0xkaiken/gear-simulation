@@ -1,0 +1,754 @@
+{
+ "about": "Example sector gear: Mesh error of the sector gear result, placeholder example (module 14, 12 of 60 teeth outside, free, gaps in sequence), solver 0.8.0, time step 0.1 s, h_ring 3.5. Method and keys as in phase3/mesh_band.json; also absolute (half width in the unit of the result) and share_ok (false where the value is close to zero and a share means little). Taken over to other sector gears, this is an estimate.",
+ "solver": "0.8.0",
+ "mesh": {
+  "Back surface: radius change": {
+   "4": {
+    "correction": 0.307,
+    "scatter": 0.2056
+   },
+   "3.5": {
+    "correction": 0.2193,
+    "scatter": 0.2056
+   },
+   "3": {
+    "correction": 0.1522,
+    "scatter": 0.2056
+   },
+   "2.5": {
+    "correction": 0.101,
+    "scatter": 0.2056
+   },
+   "2": {
+    "correction": 0.0624,
+    "scatter": 0.2056
+   }
+  },
+  "Back surface: deviation from its new circle": {
+   "4": {
+    "correction": 0.4192,
+    "scatter": 0.2469
+   },
+   "3.5": {
+    "correction": 0.2922,
+    "scatter": 0.2469
+   },
+   "3": {
+    "correction": 0.1993,
+    "scatter": 0.2469
+   },
+   "2.5": {
+    "correction": 0.1304,
+    "scatter": 0.2469
+   },
+   "2": {
+    "correction": 0.0797,
+    "scatter": 0.2469
+   }
+  },
+  "Chord between the two ends": {
+   "4": {
+    "correction": 0.3131,
+    "scatter": 0.2071
+   },
+   "3.5": {
+    "correction": 0.2233,
+    "scatter": 0.2071
+   },
+   "3": {
+    "correction": 0.1549,
+    "scatter": 0.2071
+   },
+   "2.5": {
+    "correction": 0.1027,
+    "scatter": 0.2071
+   },
+   "2": {
+    "correction": 0.0634,
+    "scatter": 0.2071
+   }
+  },
+  "Height of the arc": {
+   "4": {
+    "correction": 0.3026,
+    "scatter": 0.2042
+   },
+   "3.5": {
+    "correction": 0.2163,
+    "scatter": 0.2042
+   },
+   "3": {
+    "correction": 0.1503,
+    "scatter": 0.2042
+   },
+   "2.5": {
+    "correction": 0.0998,
+    "scatter": 0.2042
+   },
+   "2": {
+    "correction": 0.0617,
+    "scatter": 0.2042
+   }
+  },
+  "Flatness of the upper face": {
+   "4": {
+    "correction": 0.3148,
+    "scatter": 0.1479
+   },
+   "3.5": {
+    "correction": 0.2244,
+    "scatter": 0.1479
+   },
+   "3": {
+    "correction": 0.1556,
+    "scatter": 0.1479
+   },
+   "2.5": {
+    "correction": 0.1032,
+    "scatter": 0.1479
+   },
+   "2": {
+    "correction": 0.0637,
+    "scatter": 0.1479
+   }
+  },
+  "Axial bow of the upper face": {
+   "4": {
+    "correction": 1.5589,
+    "scatter": 0.3846
+   },
+   "3.5": {
+    "correction": 0.8741,
+    "scatter": 0.3846
+   },
+   "3": {
+    "correction": 0.5213,
+    "scatter": 0.3846
+   },
+   "2.5": {
+    "correction": 0.3123,
+    "scatter": 0.3846
+   },
+   "2": {
+    "correction": 0.1797,
+    "scatter": 0.3846
+   }
+  },
+  "Axial warp of the upper face": {
+   "4": {
+    "correction": 0.9353,
+    "scatter": 0.3325
+   },
+   "3.5": {
+    "correction": 0.5873,
+    "scatter": 0.3325
+   },
+   "3": {
+    "correction": 0.3733,
+    "scatter": 0.3325
+   },
+   "2.5": {
+    "correction": 0.2327,
+    "scatter": 0.3325
+   },
+   "2": {
+    "correction": 0.1374,
+    "scatter": 0.3325
+   }
+  },
+  "Flatness of the lower face": {
+   "4": {
+    "correction": 0.0777,
+    "scatter": 0.1462
+   },
+   "3.5": {
+    "correction": 0.0584,
+    "scatter": 0.1462
+   },
+   "3": {
+    "correction": 0.0422,
+    "scatter": 0.1462
+   },
+   "2.5": {
+    "correction": 0.029,
+    "scatter": 0.1462
+   },
+   "2": {
+    "correction": 0.0183,
+    "scatter": 0.1462
+   }
+  },
+  "Axial bow of the lower face": {
+   "4": {
+    "correction": -0.4372,
+    "scatter": 0.4213
+   },
+   "3.5": {
+    "correction": -0.3729,
+    "scatter": 0.4213
+   },
+   "3": {
+    "correction": -0.3041,
+    "scatter": 0.4213
+   },
+   "2.5": {
+    "correction": -0.2328,
+    "scatter": 0.4213
+   },
+   "2": {
+    "correction": -0.1626,
+    "scatter": 0.4213
+   }
+  },
+  "Axial warp of the lower face": {
+   "4": {
+    "correction": 0.0613,
+    "scatter": 0.2627
+   },
+   "3.5": {
+    "correction": 0.0462,
+    "scatter": 0.2627
+   },
+   "3": {
+    "correction": 0.0336,
+    "scatter": 0.2627
+   },
+   "2.5": {
+    "correction": 0.0231,
+    "scatter": 0.2627
+   },
+   "2": {
+    "correction": 0.0146,
+    "scatter": 0.2627
+   }
+  },
+  "Twist of one end against the other": {
+   "4": {
+    "correction": -0.0954,
+    "scatter": 0.2486
+   },
+   "3.5": {
+    "correction": -0.0747,
+    "scatter": 0.2486
+   },
+   "3": {
+    "correction": -0.056,
+    "scatter": 0.2486
+   },
+   "2.5": {
+    "correction": -0.0396,
+    "scatter": 0.2486
+   },
+   "2": {
+    "correction": -0.0257,
+    "scatter": 0.2486
+   }
+  },
+  "Tip circle to back surface: mean change": {
+   "4": {
+    "correction": 2.6265,
+    "scatter": 0.3257
+   },
+   "3.5": {
+    "correction": 1.2447,
+    "scatter": 0.3257
+   },
+   "3": {
+    "correction": 0.6875,
+    "scatter": 0.3257
+   },
+   "2.5": {
+    "correction": 0.3945,
+    "scatter": 0.3257
+   },
+   "2": {
+    "correction": 0.2211,
+    "scatter": 0.3257
+   }
+  },
+  "Tip circle to back surface: range": {
+   "4": {
+    "correction": 0.211,
+    "scatter": 0.2439
+   },
+   "3.5": {
+    "correction": 0.1539,
+    "scatter": 0.2439
+   },
+   "3": {
+    "correction": 0.1086,
+    "scatter": 0.2439
+   },
+   "2.5": {
+    "correction": 0.073,
+    "scatter": 0.2439
+   },
+   "2": {
+    "correction": 0.0455,
+    "scatter": 0.2439
+   }
+  },
+  "Root circle to back surface: mean change": {
+   "4": {
+    "correction": 0.2641,
+    "scatter": 0.1695
+   },
+   "3.5": {
+    "correction": 0.1904,
+    "scatter": 0.1695
+   },
+   "3": {
+    "correction": 0.1332,
+    "scatter": 0.1695
+   },
+   "2.5": {
+    "correction": 0.0889,
+    "scatter": 0.1695
+   },
+   "2": {
+    "correction": 0.0551,
+    "scatter": 0.1695
+   }
+  },
+  "Root circle to back surface: range": {
+   "4": {
+    "correction": 0.652,
+    "scatter": 0.4
+   },
+   "3.5": {
+    "correction": 0.433,
+    "scatter": 0.4
+   },
+   "3": {
+    "correction": 0.2854,
+    "scatter": 0.4
+   },
+   "2.5": {
+    "correction": 0.1823,
+    "scatter": 0.4
+   },
+   "2": {
+    "correction": 0.1095,
+    "scatter": 0.4
+   }
+  },
+  "Length of the tooth row": {
+   "4": {
+    "correction": 0.4083,
+    "scatter": 0.2301
+   },
+   "3.5": {
+    "correction": 0.2853,
+    "scatter": 0.2301
+   },
+   "3": {
+    "correction": 0.1948,
+    "scatter": 0.2301
+   },
+   "2.5": {
+    "correction": 0.1277,
+    "scatter": 0.2301
+   },
+   "2": {
+    "correction": 0.0781,
+    "scatter": 0.2301
+   }
+  },
+  "Profile slope, left flank: mean": {
+   "4": {
+    "correction": 0.3737,
+    "scatter": 0.1175
+   },
+   "3.5": {
+    "correction": 0.263,
+    "scatter": 0.1175
+   },
+   "3": {
+    "correction": 0.1806,
+    "scatter": 0.1175
+   },
+   "2.5": {
+    "correction": 0.1189,
+    "scatter": 0.1175
+   },
+   "2": {
+    "correction": 0.073,
+    "scatter": 0.1175
+   }
+  },
+  "Lead slope, left flank: mean": {
+   "4": {
+    "correction": 0.0942,
+    "scatter": 0.5091
+   },
+   "3.5": {
+    "correction": 0.0706,
+    "scatter": 0.5091
+   },
+   "3": {
+    "correction": 0.0509,
+    "scatter": 0.5091
+   },
+   "2.5": {
+    "correction": 0.0348,
+    "scatter": 0.5091
+   },
+   "2": {
+    "correction": 0.022,
+    "scatter": 0.5091
+   }
+  },
+  "Lead range, left flank: largest": {
+   "4": {
+    "correction": 0.0336,
+    "scatter": 0.0817
+   },
+   "3.5": {
+    "correction": 0.0255,
+    "scatter": 0.0817
+   },
+   "3": {
+    "correction": 0.0186,
+    "scatter": 0.0817
+   },
+   "2.5": {
+    "correction": 0.0129,
+    "scatter": 0.0817
+   },
+   "2": {
+    "correction": 0.0082,
+    "scatter": 0.0817
+   }
+  },
+  "Pitch, left flanks: mean change": {
+   "4": {
+    "correction": 0.3473,
+    "scatter": 0.2143
+   },
+   "3.5": {
+    "correction": 0.2459,
+    "scatter": 0.2143
+   },
+   "3": {
+    "correction": 0.1696,
+    "scatter": 0.2143
+   },
+   "2.5": {
+    "correction": 0.112,
+    "scatter": 0.2143
+   },
+   "2": {
+    "correction": 0.0689,
+    "scatter": 0.2143
+   }
+  },
+  "Pitch, left flanks: largest change": {
+   "4": {
+    "correction": 0.3389,
+    "scatter": 0.1987
+   },
+   "3.5": {
+    "correction": 0.2404,
+    "scatter": 0.1987
+   },
+   "3": {
+    "correction": 0.166,
+    "scatter": 0.1987
+   },
+   "2.5": {
+    "correction": 0.1097,
+    "scatter": 0.1987
+   },
+   "2": {
+    "correction": 0.0676,
+    "scatter": 0.1987
+   }
+  },
+  "Total pitch deviation, left flanks": {
+   "4": {
+    "correction": 0.2915,
+    "scatter": 0.2006
+   },
+   "3.5": {
+    "correction": 0.2089,
+    "scatter": 0.2006
+   },
+   "3": {
+    "correction": 0.1454,
+    "scatter": 0.2006
+   },
+   "2.5": {
+    "correction": 0.0967,
+    "scatter": 0.2006
+   },
+   "2": {
+    "correction": 0.0598,
+    "scatter": 0.2006
+   }
+  },
+  "Profile slope, right flank: mean": {
+   "4": {
+    "correction": 1.5227,
+    "scatter": 0.2626
+   },
+   "3.5": {
+    "correction": 0.8592,
+    "scatter": 0.2626
+   },
+   "3": {
+    "correction": 0.5141,
+    "scatter": 0.2626
+   },
+   "2.5": {
+    "correction": 0.3085,
+    "scatter": 0.2626
+   },
+   "2": {
+    "correction": 0.1777,
+    "scatter": 0.2626
+   }
+  },
+  "Lead slope, right flank: mean": {
+   "4": {
+    "correction": 0.3408,
+    "scatter": 0.1583
+   },
+   "3.5": {
+    "correction": 0.2416,
+    "scatter": 0.1583
+   },
+   "3": {
+    "correction": 0.1668,
+    "scatter": 0.1583
+   },
+   "2.5": {
+    "correction": 0.1102,
+    "scatter": 0.1583
+   },
+   "2": {
+    "correction": 0.0679,
+    "scatter": 0.1583
+   }
+  },
+  "Lead range, right flank: largest": {
+   "4": {
+    "correction": -0.0465,
+    "scatter": 0.1165
+   },
+   "3.5": {
+    "correction": -0.036,
+    "scatter": 0.1165
+   },
+   "3": {
+    "correction": -0.0267,
+    "scatter": 0.1165
+   },
+   "2.5": {
+    "correction": -0.0187,
+    "scatter": 0.1165
+   },
+   "2": {
+    "correction": -0.0121,
+    "scatter": 0.1165
+   }
+  },
+  "Pitch, right flanks: mean change": {
+   "4": {
+    "correction": 0.3017,
+    "scatter": 0.2056
+   },
+   "3.5": {
+    "correction": 0.2157,
+    "scatter": 0.2056
+   },
+   "3": {
+    "correction": 0.1499,
+    "scatter": 0.2056
+   },
+   "2.5": {
+    "correction": 0.0995,
+    "scatter": 0.2056
+   },
+   "2": {
+    "correction": 0.0615,
+    "scatter": 0.2056
+   }
+  },
+  "Pitch, right flanks: largest change": {
+   "4": {
+    "correction": 0.3033,
+    "scatter": 0.2052
+   },
+   "3.5": {
+    "correction": 0.2168,
+    "scatter": 0.2052
+   },
+   "3": {
+    "correction": 0.1506,
+    "scatter": 0.2052
+   },
+   "2.5": {
+    "correction": 0.1,
+    "scatter": 0.2052
+   },
+   "2": {
+    "correction": 0.0618,
+    "scatter": 0.2052
+   }
+  },
+  "Total pitch deviation, right flanks": {
+   "4": {
+    "correction": 0.2914,
+    "scatter": 0.2006
+   },
+   "3.5": {
+    "correction": 0.2089,
+    "scatter": 0.2006
+   },
+   "3": {
+    "correction": 0.1454,
+    "scatter": 0.2006
+   },
+   "2.5": {
+    "correction": 0.0967,
+    "scatter": 0.2006
+   },
+   "2": {
+    "correction": 0.0598,
+    "scatter": 0.2006
+   }
+  },
+  "Tooth thickness at the pitch circle: mean change": {
+   "4": {
+    "correction": 0.976,
+    "scatter": 0.2452
+   },
+   "3.5": {
+    "correction": 0.6081,
+    "scatter": 0.2452
+   },
+   "3": {
+    "correction": 0.3847,
+    "scatter": 0.2452
+   },
+   "2.5": {
+    "correction": 0.2391,
+    "scatter": 0.2452
+   },
+   "2": {
+    "correction": 0.1409,
+    "scatter": 0.2452
+   }
+  },
+  "Tooth thickness: first tooth": {
+   "4": {
+    "correction": 0.9745,
+    "scatter": 0.2451
+   },
+   "3.5": {
+    "correction": 0.6074,
+    "scatter": 0.2451
+   },
+   "3": {
+    "correction": 0.3843,
+    "scatter": 0.2451
+   },
+   "2.5": {
+    "correction": 0.2388,
+    "scatter": 0.2451
+   },
+   "2": {
+    "correction": 0.1408,
+    "scatter": 0.2451
+   }
+  },
+  "Tooth thickness: last tooth": {
+   "4": {
+    "correction": 0.9762,
+    "scatter": 0.2453
+   },
+   "3.5": {
+    "correction": 0.6083,
+    "scatter": 0.2453
+   },
+   "3": {
+    "correction": 0.3848,
+    "scatter": 0.2453
+   },
+   "2.5": {
+    "correction": 0.2391,
+    "scatter": 0.2453
+   },
+   "2": {
+    "correction": 0.1409,
+    "scatter": 0.2453
+   }
+  },
+  "Tooth thickness: range": {
+   "4": {
+    "correction": -0.5517,
+    "scatter": 0.8316
+   },
+   "3.5": {
+    "correction": -0.4851,
+    "scatter": 0.8316
+   },
+   "3": {
+    "correction": -0.4091,
+    "scatter": 0.8316
+   },
+   "2.5": {
+    "correction": -0.3247,
+    "scatter": 0.8316
+   },
+   "2": {
+    "correction": -0.2353,
+    "scatter": 0.8316
+   }
+  },
+  "Ball in a tooth gap to back surface: mean change": {
+   "4": {
+    "correction": 0.4038,
+    "scatter": 0.1969
+   },
+   "3.5": {
+    "correction": 0.2824,
+    "scatter": 0.1969
+   },
+   "3": {
+    "correction": 0.193,
+    "scatter": 0.1969
+   },
+   "2.5": {
+    "correction": 0.1266,
+    "scatter": 0.1969
+   },
+   "2": {
+    "correction": 0.0775,
+    "scatter": 0.1969
+   }
+  },
+  "Ball in a tooth gap to back surface: range": {
+   "4": {
+    "correction": 0.1143,
+    "scatter": 0.1482
+   },
+   "3.5": {
+    "correction": 0.0852,
+    "scatter": 0.1482
+   },
+   "3": {
+    "correction": 0.0612,
+    "scatter": 0.1482
+   },
+   "2.5": {
+    "correction": 0.0417,
+    "scatter": 0.1482
+   },
+   "2": {
+    "correction": 0.0263,
+    "scatter": 0.1482
+   }
+  }
+ }
+}

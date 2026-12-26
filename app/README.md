@@ -25,7 +25,7 @@ Only the gear is heat treated: the tooth gap down to the tooth root. The steel b
 - `app/viewer_src/`: source of the 3D view. To rebuild: `npm install`, then `npm run build`.
 
 ## How the ranges are made
-Eight inputs that matter most are varied in coarse runs. The range holds 90 % of the combined effect, plus the mesh error found on the reference gear. Without those extra runs, the relative spread of the reference gear is used. A sector gear has no mesh error in its range yet, and an assumed 35 % without the extra runs.
+Eight inputs that matter most are varied in coarse runs. The range holds 90 % of the combined effect, plus the mesh error found on the reference gear. Without those extra runs, the relative spread of the reference gear is used. A sector gear takes the mesh error of an example sector gear (`app/reference_sector.json`), and an assumed 35 % without the extra runs.
 Machining allowance per side of a diameter: half of the largest size change, half of the largest ovality and a quarter of the largest taper in the range, times the safety factor. Faces: the largest flatness error.
 
 Tests: `python -m pytest tests/test_app.py`

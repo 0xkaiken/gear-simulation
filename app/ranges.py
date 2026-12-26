@@ -6,6 +6,7 @@ Two parts:
 2. Mesh: five runs of the reference ring show how far each result on mesh h is from the value of an infinitely fine mesh, and how
    much the runs scatter. The range sits around that fine-mesh estimate; the scatter is an independent error. Both are shares of the
    result, so on other rings they are estimates.
+Sector gears have a mesh series of their own (reference_sector.json).
 With a calibration, its own error on rings left out of the fit replaces the first part, and the mesh part is already inside it."""
 import json
 import numpy as np
@@ -14,6 +15,7 @@ from pathlib import Path
 from ringsim import __version__
 
 REF = json.loads((Path(__file__).parent / "reference.json").read_text(encoding="utf-8"))
+REF_S = json.loads((Path(__file__).parent / "reference_sector.json").read_text(encoding="utf-8"))
 SAME = {"0.6.0", "0.7.0", "0.8.0"}                               # solvers that give the same mesh and the same numbers on the reference ring
 CHECKED = REF["solver"] == __version__ or {REF["solver"], __version__} <= SAME                    # False until the mesh series has been repeated with this solver
 NOTE = "" if CHECKED else f" The mesh error of solver {__version__} is still being checked; the value used here was measured with version {REF['solver']}."
@@ -37,7 +39,7 @@ def _find(table, name, loc):
 
 def mesh_error(name, h, loc="C"):
     """(correction, scatter): share to add to a result of mesh h for an infinitely fine mesh, and its 90 % half width."""
-    m = _find(REF["mesh"], name, loc)
+    m = REF_S["mesh"].get(name) if loc is None else _find(REF["mesh"], name, loc)      # loc None: a sector gear
     if not m: return 0.0, 0.0
     v = sorted((float(k) ** 2, q["correction"], q["scatter"]) for k, q in m.items()); x, c, s = zip(*v)
     if h * h < x[0]: return c[0] * h * h / x[0], s[0]
@@ -67,11 +69,13 @@ def describe_sector(name):
 def about(case, src):
     """What the ranges of this run hold, in one or two sentences."""
     s = f"90 % range of uncertain inputs from {src}"
-    if "sector" in case: return s + ". The error of the mesh is not in it, because no series of meshes was calculated for a sector gear"
+    if "sector" in case: return s + ", plus the error of the mesh. That error was measured on one example sector gear and is an estimate for other parts"
     return s + ", plus the error of the mesh"
 
 
-def note(case): return "" if "sector" in case else NOTE
+def note(case):
+    if "sector" in case: return "" if REF_S["solver"] == __version__ else NOTE.replace(REF["solver"], REF_S["solver"])
+    return NOTE
 
 
 def main(rows, part=None):
@@ -84,8 +88,8 @@ def add(run):
     """Rows of a run with lo and hi; also says where the range comes from."""
     r, c = run["res"], run["case"]; sector = "sector" in c; loc = None if sector else c["ring"]["gear_location"]; h = c["ring_mesh"]["h"]; cal = bool(c.get("calibration")); half = r.get("half_range"); out = []
     for i, q in enumerate(r["rows"]):
-        v = q["value"]; corr, sc = (0.0, 0.0) if cal or sector else mesh_error(q["name"], h, loc); fine = v * (1 + corr)
-        if half: w = half[i]
+        v = q["value"]; corr, sc = (0.0, 0.0) if cal else mesh_error(q["name"], h, loc); fine = v * (1 + corr)
+        if half: w = half[i] * (min(max(1 + mesh_error(q["name"], 4.0, None)[0], 1.0), 1.5) / (1 + corr) if sector else 1.0)      # a sector gear answers more weakly on the coarse mesh of these runs
         else: w = abs(v) * ((None if sector else _find(REF["relative"], q["name"], loc)) or 0.35)
         w = (1 + corr) * (w*w + (sc * v) ** 2) ** .5; lo, hi = min(v, fine - w), max(v, fine + w)
         if any(k in q["name"] for k in ("ovality", "Flatness", "range", "deviation", "Lead range")): lo = max(lo, 0.0)     # peak to valley is never negative

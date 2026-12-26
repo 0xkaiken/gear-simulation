@@ -16,7 +16,7 @@ b.subheader("What is left out"); b.markdown("""- A full electromagnetic calculat
 - Tempering after hardening.
 - Heat left from more than one gap back.
 - The first and last gap are treated like all others.
-- For sector gears: calibration on measured parts, and the error of the mesh.""")
+- For sector gears: calibration on measured parts. The error of the mesh comes from one example.""")
 st.subheader("Main formulas"); st.write("All formulas, their sources and a list of the symbols are on the Evidence page.")
 Q = {q["what"]: q["formula"] for q in evidence.items()}
 for i, (t, n) in enumerate((("Heat flow", "Heat conduction with temperature-dependent properties and transformation heat"), ("Skin depth of the coil heating", "Skin depth"), ("Cooling by the spray", "Spray following the coil"), ("Martensite on quenching", "Martensite on quenching"), ("Hardness of martensite", "Hardness from composition and cooling rate"), ("Strain", "Stress model: elastic, plastic, thermal, transformation and transformation-plastic strain"))):
