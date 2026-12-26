@@ -79,6 +79,9 @@ mesh 4, uncalibrated; + = larger):
 
 The change of the back radius hardly depends on the length of the part. How the part is held in its plane and the order of the gaps matter most.
 
+Mesh 4 gives too small a radius change here (see the next section), so read this table as a comparison between the cases. On mesh 3 the free part
+reaches +1.58 mm and the part held across the face and in its plane +2.31 mm: the same effect of holding, about +0.7 mm.
+
 ## Mesh and accuracy
 
 The mesh consists of hexahedra only. `mesh.h` is the edge length in mm along the tooth surface and along the scan; the cells
@@ -104,6 +107,20 @@ through runs with `h` 4, 3.5, 3, 2.5 and 2. A single run can lie off that line b
 tip diameter, 16 % for the flatness of the upper face and 30 % for the lower face (90 %), on fine meshes too, most likely because the edge of the hardened zone is thinner than a cell. The hardened depth shows no trend with
 `h`; it varies by about 8 %. With solver 0.5.0, the old mesh (0.4.0) and this one led to the same four mean diameters for an infinitely fine mesh within 2 %.
 Halving both time steps at `h` 3 (also 0.5.0) changed the ring results by at most 1.2 % (taper of the flange diameter: 4 %, which is 0.0004 mm).
+
+Sector gears, placeholder example (free, gaps in sequence, `h_ring` 3.5, `mesh.dt` 0.1 s, solver 0.8.0, same computer):
+
+| `h` in mm | Nodes | Time for one part | Back radius, change | Below fine-mesh value: back radius | Flatness, upper face | Tooth thickness |
+|---|---|---|---|---|---|---|
+| 4 | 7,434 | 9.4 min | +1.24 mm | 24 % | 24 % | 49 % |
+| 3 | 15,036 | 19.4 min | +1.58 mm | 13 % | 14 % | 28 % |
+| 2.5 | 22,275 | 31.7 min | +1.46 mm | 9 % | 9 % | 19 % |
+| 2 | 37,884 | 70.6 min | +1.64 mm | 6 % | 6 % | 12 % |
+
+The errors again come from a straight line in $h^2$ through five runs (`h` 3.5: +1.51 mm, 13.4 min). They are larger than for a ring, most likely because an open part answers a
+small change of the strain around a gap with bending. For an infinitely fine mesh the line gives a change of the back radius of $+1.73 \pm 0.36$ mm (90 %); a single run can lie off the line by about
+21 % for the back radius and the distance between the ends, 15 % for the flatness of the upper face and 25 % for the tooth thickness. Mesh 4 is fit for comparing cases only.
+On mesh 4 with quick time steps (0.25 s; 0.8 s in the stress calculation) the back radius changes by 0.1 %. These figures come from one example; for other sector gears they are an estimate.
 
 ## Known limits
 

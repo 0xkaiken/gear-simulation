@@ -80,7 +80,7 @@ Steels included: 42CrMo4 and C45, each quenched and tempered or normalized, and 
 | 2.5 mm, check | 20 min | 3 % |
 | 2 mm, final check | 51 min | 2 % |
 
-Measured on 4 processor cores, without the extra runs that make the ranges. [More about mesh and accuracy](docs/model.md#mesh-and-accuracy)
+Measured on 4 processor cores, without the extra runs that make the ranges. Sector gears take longer and have about three times larger mesh errors, so use 4 mm only to compare them. [More about mesh and accuracy](docs/model.md#mesh-and-accuracy)
 
 ## Main limits
 
