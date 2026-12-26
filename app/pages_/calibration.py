@@ -26,7 +26,7 @@ with a:
     good = []
     for r in rings:
         with st.expander(r.name, expanded=len(rings) < 4):
-            c1, c2 = st.columns([1, 1.6], vertical_alignment="top"); c1.download_button("Download sheet", (r / "measurements.csv").read_bytes(), f"{r.name}-measurements.csv", key=f"d{r.name}"); u = c2.file_uploader("Filled sheet", "csv", key=f"u{r.name}", label_visibility="collapsed")
+            c1, c2 = st.columns([1, 1.6], vertical_alignment="top"); c1.download_button("Download sheet", (r / "measurements.csv").read_bytes, f"{r.name}-measurements.csv", key=f"d{r.name}", on_click="ignore"); u = c2.file_uploader("Filled sheet", "csv", key=f"u{r.name}", label_visibility="collapsed")
             if u is not None and S.get(f"seen{r.name}") != u.file_id: (r / "measurements.csv").write_bytes(u.getvalue()); S[f"seen{r.name}"] = u.file_id
             try:
                 m = measured.load(r); good.append(m); st.success(f"{len(m.rows)} usable values" + (", made-up data" if m.synthetic else "")); [st.caption(q) for q in m.notes]

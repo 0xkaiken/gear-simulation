@@ -3,7 +3,7 @@ import copy, json
 import numpy as np
 import pandas as pd
 import streamlit as st
-import gear, ranges, store, ui
+import gear, loadgear, ranges, store, ui
 from ringsim.distortion import SETUP_RANGES, Setup
 from ringsim.geometry import Ring
 from ringsim.materials import Material, _DB, names
@@ -83,10 +83,12 @@ if top[2].button("Load preset", width="stretch", disabled=pick is None):
 with top[3].popover("Save as preset", width="stretch"):
     n = st.text_input("Preset name", c["title"])
     if st.button("Save preset", type="primary", disabled=not n.strip()): store.save_preset(n.strip(), c); st.toast(f"Saved preset {n}"); st.rerun()
-    st.download_button("Download this design (JSON)", json.dumps({k: v for k, v in c.items() if k != "gear"}, indent=1), f"{store.slug(c['title'])}.json"); up = st.file_uploader("Load a design file", "json", key=f"up.{S.v}")
+    st.download_button("Download this design (JSON)", lambda t=json.dumps({k: v for k, v in c.items() if k != "gear"}, indent=1): t, f"{store.slug(c['title'])}.json", on_click="ignore"); up = st.file_uploader("Load a design file", "json", key=f"up.{S.v}")
     if up is not None:
         try: q = store.default_case(); q.update(json.loads(up.getvalue())); Ring(**q["ring"]); Process(**q["process"]); Setup(**q["setup"]); reset(q); st.rerun()
         except (ValueError, TypeError, KeyError) as e: st.error(f"This file can't be used: {e}")
+
+with st.expander("Load a gear from a CAD file or a technical drawing", icon=":material/upload_file:", expanded=bool(S.get("loaded"))): loadgear.panel(c, S)
 
 left, right = st.columns([5, 7], gap="large")
 problem = None
@@ -98,7 +100,7 @@ with left:
         grid([lambda: num("gear", "module", "Module", "mm", 1, 40, 1.0), lambda: num("gear", "teeth", "Number of teeth", "", 12, 400), lambda: num("gear", "face", "Face width", "mm", 4, 500, 1.0)])
         tip, root = gear.radii(g["module"], g["teeth"], g["kind"] == "C", g["addendum"], g["dedendum"]); st.caption(f"Tooth tip diameter {2 * tip:.1f} mm, tooth root diameter {2 * root:.1f} mm, from module and teeth.")
         with st.expander("Tooth shape"):
-            grid([lambda: num("gear", "pressure_angle", "Pressure angle", "°", 14, 30, .5), lambda: num("gear", "addendum", "Tooth head height", "× module", .6, 1.3, .05), lambda: num("gear", "dedendum", "Tooth foot height", "× module", .9, 1.6, .05), lambda: num("gear", "fillet", "Root radius", "× module", .1, .5, .01)])
+            grid([lambda: num("gear", "pressure_angle", "Pressure angle", "°", 14, 30, .5), lambda: num("gear", "addendum", "Tooth head height", "× module", .5, 1.6, .05), lambda: num("gear", "dedendum", "Tooth foot height", "× module", .7, 1.8, .05), lambda: num("gear", "fillet", "Root radius", "× module", .1, .5, .01)])
         st.markdown("**Steel around the gear, not heat treated**"); L = gear.LABELS[g["kind"]]
         grid([lambda: num("gear", "wall", "Thickness behind the tooth root", "mm", 5, 1000, 1.0), lambda: num("gear", "shoulder", L[0], "mm", 2, 500, 1.0, means="Untreated steel beside the teeth. It holds them while they cool." if g["kind"] == "De" else "Untreated steel at the end of the teeth. The coil can't pass it, so the teeth stay softer there."), lambda: num("gear", "depth", L[1], "mm", 1, 500, 1.0, means="Untreated steel. A higher one is stiffer and changes how the gear distorts.")])
     P = c["process"]
@@ -156,8 +158,8 @@ with left:
         def option(v): q = MESH[H.index(v)]; t = q.get("time_min"); return f"{q['name']}: mesh {v:g}" + (f", about {t:.1f} min" if t else "")
         h = st.radio("Mesh size", H, H.index(h0) if h0 in H else base, format_func=option, captions=[q["means"] for q in MESH], key=f"h.{S.v}"); c["ring_mesh"].update(h=h, h_ring=3.5)
         if any(q.get("time_min") for q in MESH): st.caption("Times measured on a computer with 4 cores and 15 GB RAM, for the example gear, without the extra runs for the range." + ranges.NOTE.replace("; the value used here was measured with version " + ranges.REF["solver"], ""))
-        st.caption("The gear is divided into small blocks (hexahedra), and the calculation is made on them. The number is the edge length of a block along the tooth surface in mm; below the surface the blocks start at about a quarter of it. A smaller number means smaller blocks and a longer run. On every setting a single run can also be off by about 9 % for diameters, 15 % for flatness and 8 % for the hardened depth, so a finer mesh does not improve the depth. The ranges on the Result page include the mesh error of the sizes. Small teeth get smaller blocks by themselves. Compare designs on the same mesh.")
-        c["spread"] = st.checkbox("Calculate the range of the distortion for this very design (8 more coarse runs)", c.get("spread", True), key=f"spread.{S.v}", help="Off: the range is taken over in per cent from the reference gear."); rm = next((q["range_min"] for q in MESH if q.get("range_min")), None); st.caption("Varies the uncertain inputs and shows how far each distortion value could move. Off is faster, but less exact for your gear." + (f" Takes about {max(1, round(rm))} min more." if rm else ""))
+        st.caption("The gear is divided into small blocks (hexahedra), and the calculation is made on them. The number is the edge length of a block along the tooth surface in mm; below the surface the blocks start at about a quarter of it. A smaller number means smaller blocks and a longer run. On every setting a single run can also be off by about 9 % for diameters, 16 % for flatness of the upper face, 30 % for the lower face and 8 % for the hardened depth, so a finer mesh does not improve the depth. The ranges on the Result page include the mesh error of the sizes. Small teeth get smaller blocks by themselves. Compare designs on the same mesh.")
+        c["spread"] = st.checkbox("Calculate the range of the distortion for this very design (8 more coarse runs)", c.get("spread", True), key=f"spread.{S.v}", help="Off: the range is taken over in per cent from the reference gear."); rm = next((q["range_min"] for q in MESH if q.get("range_min")), None); st.caption("Varies the uncertain inputs and shows how far each distortion value could move. Off is faster, but less exact for your gear." + (f" Takes about {max(1, round(rm))} min more (estimated)." if rm else ""))
         c["hardness_limit_HV"] = st.number_input("Hardness limit for hardened depth (HV)", 300, 800, int(c.get("hardness_limit_HV", 550)), 10, key=f"lim.{S.v}", help="ISO 18203: for surface hardening usually 0.80 times the minimum surface hardness on the drawing; 550 HV is its limit for case hardening."); st.caption("Steel at or above this hardness counts as hardened. A lower limit gives a larger depth.")
         with st.expander("Time steps"): grid([lambda: num("ring_mesh", "dt", "Heat step", "s", .02, .5, .02), lambda: num("setup", "mech_dt", "Stress step", "s", .05, 2, .05)])
         cal = store.read(store.ROOT / "calibration.json")
@@ -174,9 +176,9 @@ except (ValueError, TypeError, KeyError, RuntimeError) as e: problem = str(e)
 with right:
     if problem: st.error(f"This design can't be calculated yet. {problem}")
     else:
-        rj = json.dumps(c["ring"], sort_keys=True); how = st.segmented_control("View", ["3D view", "Drawing with dimensions"], default="3D view", key="how", label_visibility="collapsed")
+        rj = json.dumps(c["ring"], sort_keys=True); how = st.segmented_control("View", ["3D view", "Drawing and solid model"], default="3D view", key="how", label_visibility="collapsed")
         try:
-            if how == "Drawing with dimensions": ui.show_sheet(lambda k, d: ui.sheet(rj, c["title"], c["material"]["name"], k, d), store.slug(c["title"]), "sheet")
+            if how == "Drawing and solid model": ui.show_sheet(lambda k, d: ui.sheet(rj, c["title"], c["material"]["name"], k, d), store.slug(c["title"]), "sheet"); ui.show_solid(ring, c["title"], "solid")
             else: ui.view3d(ui.preview(rj), "preview", 560, c["title"], "Geometry only, nothing calculated yet")
         except Exception as e: problem = str(e); st.error(f"This gear can't be meshed. {e}")
     if not problem:

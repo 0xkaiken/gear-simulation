@@ -7,7 +7,7 @@ st.title("Model"); st.write(f"Solver version {__version__}. Every result is unca
 a, b = st.columns(2, gap="large")
 a.subheader("What is calculated"); a.markdown("""- **Heating:** a moving coil heats the root and flanks of one tooth gap. Only the gear is heat treated, from the tooth gap down to the tooth root. The steel behind it is never heated on purpose; it only takes up heat that flows in from the teeth. Heat enters by a skin-depth formula that depends on temperature and field strength.
 - **Phases and hardness:** austenite forms on heating; ferrite, pearlite and bainite follow JMAK, martensite follows Koistinen-Marburger. Hardness uses Maynier's formulas.
-- **Stress:** elastic-plastic, with transformation strain and transformation plasticity. Two gaps are calculated in a row, held by the stiffness of the untreated steel behind the gear.
+- **Stress:** elastic-plastic, with transformation strain and transformation plasticity. Two gaps are calculated in a row, held by the stiffness of the untreated steel behind the gear, and then once more with the mean stress that the gaps hardened before them leave in the ring.
 - **Whole gear:** the permanent strain is placed in every pitch in the chosen order, and the free part is measured as an inspector would.""")
 b.subheader("What is left out"); b.markdown("""- A full electromagnetic calculation of the coil. Its shape enters through weights for root and flank.
 - Single clamps at fixed points.

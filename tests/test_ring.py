@@ -63,11 +63,13 @@ def test_stress_of_earlier_gaps(order):
     class Ring5:                                                       # any response will do; mirror = swap of two nodes and sign of the second component
         z = 9
         def mirror(self, f): g = f[::-1].copy(); g[:, 1] *= -1; return g
-    cr = Ring5(); z = cr.z; U = np.random.default_rng(1).normal(size=(z, 4, 3)); r = ranks(order, z); own = [sorted((r[p], r[(p+1) % z])) for p in range(z)]; want = 0
-    for p in range(z):
-        u = 0
-        for q in range(z):
-            if min((p-q) % z, (q-p) % z) < 2: continue
-            share = np.mean([sum(t < now for t in own[q]) / 2 for now in own[p]]); u = u + share * (U[(p-q) % z] if r[q] > r[(q+1) % z] else cr.mirror(U[(q-p) % z]))
-        want = want + (cr.mirror(u) if r[p] > r[(p+1) % z] else u) / z
-    assert np.allclose(earlier_gap_displacement(cr, U, order), want)
+    cr = Ring5(); z = cr.z; U = np.random.default_rng(1).normal(size=(z, 4, 3)); r = ranks(order, z); own = [sorted((r[p], r[(p+1) % z])) for p in range(z)]; got = earlier_gap_displacement(cr, U, order)
+    for m in (0, 1):                                                   # before the pitch's first gap, before its second
+        want = 0
+        for p in range(z):
+            u = np.zeros((4, 3))
+            for q in range(z):
+                if min((p-q) % z, (q-p) % z) < 2: continue
+                u = u + sum(t < own[p][m] for t in own[q]) / 2 * (U[(p-q) % z] if r[q] > r[(q+1) % z] else cr.mirror(U[(q-p) % z]))
+            want = want + (cr.mirror(u) if r[p] > r[(p+1) % z] else u) / z
+        assert np.allclose(got[m], want)

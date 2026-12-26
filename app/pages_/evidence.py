@@ -33,4 +33,4 @@ st.caption("Published: taken from the cited source for this grade. Estimated: ca
 st.caption("How the sources were read: every reference was looked up and its title, author and year compared with the record. Texts were read as automatic summaries, and most standards only in their free preview or catalogue pages, because the full text must be bought. Check a number against the original before you rely on it.")
 buf = io.BytesIO()
 with pd.ExcelWriter(buf, engine="openpyxl") as x: pd.DataFrame(ev.rows()).to_excel(x, sheet_name="Evidence", index=False); t.to_excel(x, sheet_name="Material values", index=False)
-st.download_button("Download as Excel", buf.getvalue(), "evidence.xlsx", icon=":material/download:")
+st.download_button("Download as Excel", lambda b=buf.getvalue(): b, "evidence.xlsx", icon=":material/download:", on_click="ignore")

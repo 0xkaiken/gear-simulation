@@ -44,22 +44,43 @@ def run_sheet(folder, stamp, kind="png", dpi=130):
     return drawing.save(drawing.of_run(store.load(Path(folder).name)), kind, dpi)
 
 
+def by_solidworks(place, mark, key, kind, name, job, other="The DXF file opens in SOLIDWORKS as well."):
+    """Button that lets SOLIDWORKS make a file; once it is there, the button downloads it. mark: what the file is made of."""
+    S = st.session_state; have = solidworks.installed(); done = S.get("made", {}).get((kind, mark))
+    if done and done.exists():
+        place.download_button(kind, done.read_bytes, done.name, key=key + "sld", width="stretch", icon=":material/download:", on_click="ignore", help=f"SOLIDWORKS {'drawing' if kind == 'SLDDRW' else 'part'}"); a, b = st.columns([3, 1], vertical_alignment="center"); a.caption(f"The SOLIDWORKS file is ready and also kept in the folder “drawings” as {done.name}.")
+        if b.button("Open in SOLIDWORKS", key=key + "open", width="stretch"): store.open_file(done)
+    elif place.button(f"Make {kind}", key=key + "make", width="stretch", disabled=not have, help="SOLIDWORKS on this computer writes the file. This can take a few minutes when SOLIDWORKS is closed." if have else "Needs SOLIDWORKS on this computer"):
+        try:
+            with st.spinner("SOLIDWORKS is making the file"): x = job()
+            store.DRAWINGS.mkdir(exist_ok=True); f = store.DRAWINGS / f"{time.strftime('%Y-%m-%d_%H%M%S')}_{name}.{kind}"; f.write_bytes(x); S.setdefault("made", {})[(kind, mark)] = f
+        except RuntimeError as e: st.error(f"No {kind} was made. {e} {other}")
+        else: st.rerun()
+
+
+def show_solid(ring, title, key, run=None):
+    """The gear as a solid model: as entered, and for a finished run with the calculated shape."""
+    import solid
+    st.markdown("**Solid model of the gear**"); shape, scale = "entered", 1
+    if run:
+        a, b = st.columns([1.5, 1], vertical_alignment="bottom"); shape = a.segmented_control("Shape", ["hardened", "entered"], default="hardened", format_func={"hardened": "After hardening", "entered": "As entered"}.get, key=key + "shape") or "hardened"
+        if shape == "hardened": scale = b.selectbox("Distortion drawn", [1, 20, 100], format_func=lambda v: "At its real size" if v == 1 else f"{v} times larger", key=key + "scale", help="The real change is a few tenths of a millimetre and can't be seen. A larger one is for pictures only.")
+    note = "As entered, before hardening" if shape == "entered" else f"Calculated shape after hardening. {run['res']['label'][:1].upper() + run['res']['label'][1:]}" + (f". Distortion drawn {scale} times larger, not for measuring" if scale > 1 else ""); name = store.slug(title) + ("" if shape == "entered" else "_hardened" + (f"_x{scale}" if scale > 1 else ""))
+    def step(): return solid.as_entered(ring, name, note) if shape == "entered" else solid.after_hardening(run, name, note, scale)
+    mark = hashlib.sha256(json.dumps([ring.as_dict(), name, note, run["id"] if run else "", run["res"].get("finished") if run else 0], default=str).encode()).hexdigest(); c = st.columns(4)
+    c[0].download_button("STEP", lambda: step(), f"{name}.step", key=key + "step", width="stretch", icon=":material/download:", on_click="ignore", help="Solid model that every CAD program opens")
+    by_solidworks(c[1], mark, key, "SLDPRT", name, lambda: solidworks.convert(step(), "part", {"Design": title, "Shape": note, "Module": f"{ring.module:g}", "Number of teeth": ring.teeth, "Pressure angle": f"{ring.pressure_angle:g}"}), "The STEP file opens in SOLIDWORKS as well.")
+    st.caption(note + "." + (" The solid holds the size and form of every tooth as calculated; the steel's own machining errors are not in it." if shape == "hardened" else "") + ("" if solidworks.installed() else " Only SOLIDWORKS can write an SLDPRT file, and it was not found on this computer. The STEP file opens in it elsewhere."))
+
+
 FORMATS = {"pdf": ("PDF", "A3 sheet for viewing and printing"), "dxf": ("DXF", "Opens in SOLIDWORKS, AutoCAD and other CAD programs, with real dimensions and layers"), "svg": ("SVG", "Picture that stays sharp at any size")}
 
 
 def show_sheet(make, name, key):
     """The drawing with its files. Nothing is made or downloaded before a button is pressed."""
-    pic = make("png", 130); st.image(pic, width="stretch"); c = st.columns(4); S = st.session_state; have = solidworks.installed(); mark = hashlib.sha256(pic).hexdigest(); done = S.get("slddrw", {}).get(mark)
+    pic = make("png", 130); st.image(pic, width="stretch"); c = st.columns(4); have = solidworks.installed(); mark = hashlib.sha256(pic).hexdigest()
     for q, (k, (t, h)) in zip(c, FORMATS.items()): q.download_button(t, lambda k=k: make(k, 150), f"{name}_drawing.{k}", key=key + k, width="stretch", icon=":material/download:", on_click="ignore", help=h)
-    if done and done.exists():
-        c[3].download_button("SLDDRW", done.read_bytes, done.name, key=key + "sld", width="stretch", icon=":material/download:", on_click="ignore", help="SOLIDWORKS drawing"); a, b = st.columns([3, 1], vertical_alignment="center"); a.caption(f"The SOLIDWORKS drawing is ready and also kept in the folder “drawings” as {done.name}.")
-        if b.button("Open in SOLIDWORKS", key=key + "open", width="stretch"): store.open_file(done)
-    elif c[3].button("Make SLDDRW", key=key + "make", width="stretch", disabled=not have, help="SOLIDWORKS on this computer writes the file. This can take a few minutes when SOLIDWORKS is closed." if have else "Needs SOLIDWORKS on this computer"):
-        try:
-            with st.spinner("SOLIDWORKS is making the drawing"): x = solidworks.convert(make("dxf", 150))
-            store.DRAWINGS.mkdir(exist_ok=True); f = store.DRAWINGS / f"{time.strftime('%Y-%m-%d_%H%M%S')}_{name}.SLDDRW"; f.write_bytes(x); S.setdefault("slddrw", {})[mark] = f
-        except RuntimeError as e: st.error(f"No SLDDRW was made. {e} The DXF file opens in SOLIDWORKS as well.")
-        else: st.rerun()
+    by_solidworks(c[3], mark, key, "SLDDRW", name, lambda: solidworks.convert(make("dxf", 150)))
     if not have: st.caption("SOLIDWORKS was not found on this computer, and only SOLIDWORKS can write an SLDDRW file. The DXF file opens in SOLIDWORKS on another computer and can be saved there as SLDDRW.")
 
 

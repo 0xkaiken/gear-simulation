@@ -37,7 +37,7 @@ class Setup:
     tempering_temperature: float = 180.0
     tempering_time: float = 2.0         # hours
     mech_dt: float = 0.3                # s, stress step while the coil moves
-    earlier_gaps: bool = False          # repeat the two gaps with the mean stress that all earlier gaps leave in the ring
+    earlier_gaps: bool = True           # repeat the two gaps with the mean stress that all earlier gaps leave in the ring
 
     def __post_init__(self):
         if self.order not in ORDERS:
@@ -177,18 +177,21 @@ def superpose(cr, U, order, scale=None):
 
 
 def earlier_gap_displacement(cr, U, order):
-    """Elastic displacement (n, 3) of one pitch caused by the gaps hardened before its own two, averaged over all
-    pitches, in the frame of the first gap (its first gap on the left). U: response to one finished pitch whose left
-    gap was second. The two pitches next door are left out: the two-gap model contains them. A pitch with one gap
-    finished counts half; the mean of the moments at which the pitch's own two gaps are hardened is taken."""
-    z = cr.z; r = ranks(order, z); own = np.sort(np.stack([r, np.roll(r, -1)]), axis=0); left_second = r > np.roll(r, -1); W = np.zeros((2, 2, z))
-    for p in range(z):
-        done = 0.25 * sum((own < t).sum(0) for t in own[:, p]); d = (p - np.arange(z)) % z; done[(d < 2) | (d > z - 2)] = 0
-        for o in (0, 1):                                                  # orientation of the pitch that acts
-            q = left_second == bool(o); np.add.at(W[int(left_second[p]), o], d[q], done[q] / z)
-    # U acts from pitch 0 on pitch d; its mirror image acts on pitch -d
-    f = [np.tensordot(W[k, 1], U, 1) + cr.mirror(np.tensordot(W[k, 0][(-np.arange(z)) % z], U, 1)) for k in (0, 1)]
-    return f[0] + cr.mirror(f[1])
+    """Elastic displacement (2, n, 3) of one pitch caused by the gaps hardened before its first gap and before its
+    second, averaged over all pitches, in the frame of the first gap (on the left). U: response to one finished pitch
+    whose left gap was second. The two pitches next door are left out: the two-gap model contains them. A pitch with
+    one gap finished counts half."""
+    z = cr.z; r = ranks(order, z); own = np.sort(np.stack([r, np.roll(r, -1)]), axis=0); left_second = r > np.roll(r, -1); out = []
+    for m in (0, 1):
+        W = np.zeros((2, 2, z))
+        for p in range(z):
+            done = 0.5 * (own < own[m, p]).sum(0); d = (p - np.arange(z)) % z; done[(d < 2) | (d > z - 2)] = 0
+            for o in (0, 1):                                              # orientation of the pitch that acts
+                q = left_second == bool(o); np.add.at(W[int(left_second[p]), o], d[q], done[q] / z)
+        # U acts from pitch 0 on pitch d; its mirror image acts on pitch -d
+        f = [np.tensordot(W[k, 1], U, 1) + cr.mirror(np.tensordot(W[k, 0][(-np.arange(z)) % z], U, 1)) for k in (0, 1)]
+        out.append(f[0] + cr.mirror(f[1]))
+    return np.stack(out)
 
 
 def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt=0.1, h_ring=3.0, dz=1.0, verbose=False, progress=None):
@@ -206,22 +209,26 @@ def run_distortion(ring=None, material=None, process=None, setup=None, h=3.0, dt
     if setup.prior_hoop_stress:
         s, st.e0 = prior_stress(g); fext = fem.force(s)
     p0 = {k: np.zeros(gm.p.shape[1]) for k in "AFPBM"}; p0["O"] = np.ones(gm.p.shape[1])
-    m1 = stress_history(g, mat, rec.out, st, fext, p0, verbose, "gap 1"); say("gap 1 stress"); tell(.4)
+    # with earlier_gaps this first pass only supplies the stress of the earlier gaps: a third of the stress steps is enough
+    few = (lambda q: q[:-1][::3] + q[-1:]) if setup.earlier_gaps else (lambda q: q)
+    m1 = stress_history(g, mat, few(rec.out), st, fext, p0, verbose, "gap 1"); say("gap 1 stress"); tell(.4)
     # second gap: mirror the sector so that the gap to be heated is again on the symmetry plane
     mi = g.nm; ph = {k: v[mi] for k, v in r1.phases.items()}; ti = pr.initial_temperature
     start = dict(phases=ph, HP=r1.HP[mi], vr700=r1.vr0[mi], T=r1.T[mi] if setup.order == "sequential" else np.full(len(mi), float(ti)))
     rec2 = Recorder(setup.mech_dt); r2 = simulate(ring, mat, pr, dt=dt, mesh=gm, record=rec2, state0=start); say("gap 2 heat"); tell(.55)
     st2 = g.mirror_state(m1["state"], m1["eps"]); s1 = g.mirror_tensor(m1["stress"])
-    m2 = stress_history(g, mat, rec2.out, st2, fem.force(s1), ph, verbose, "gap 2"); say("gap 2 stress"); tell(.8)
+    m2 = stress_history(g, mat, few(rec2.out), st2, fem.force(s1), ph, verbose, "gap 2"); say("gap 2 stress"); tell(.8)
     cr = CyclicRing(gm, fem, ring, holes=setup.bolt_holes, hole_d=setup.bolt_hole_d)
     f = (cr.Q @ inherent_force(fem, m2).ravel()).reshape(-1, 3)
     U = cr.influence(f, lambda q: tell(.8 + .18*q)); say("ring response")
     if setup.earlier_gaps:
-        e = fem.strain((cr.Q.T @ earlier_gap_displacement(cr, U, setup.order).ravel()).reshape(-1, 3)); Kb, G = lame()
-        s = 2*G*e; s[..., :3] += ((Kb - 2*G/3) * e[..., :3].sum(-1))[..., None]; st = State(fem); st.e0 = e
+        Kb, G = lame(); E = [fem.strain((cr.Q.T @ q.ravel()).reshape(-1, 3)) for q in earlier_gap_displacement(cr, U, setup.order)]
+        def hooke(e): q = 2*G*e; q[..., :3] += ((Kb - 2*G/3) * e[..., :3].sum(-1))[..., None]; return q
+        e, s = E[0], hooke(E[0]); de = E[1] - E[0]; st = State(fem); st.e0 = e
         if setup.prior_hoop_stress:
             s0, e0 = prior_stress(g); s = s + s0; st.e0 = e + e0
-        m1 = stress_history(g, mat, rec.out, st, fem.force(s), p0, verbose, "gap 1, later"); st2 = g.mirror_state(m1["state"], m1["eps"]); s1 = g.mirror_tensor(m1["stress"])
+        m1 = stress_history(g, mat, rec.out, st, fem.force(s), p0, verbose, "gap 1, later")
+        st2 = g.mirror_state(m1["state"], m1["eps"] + de); s1 = g.mirror_tensor(m1["stress"] + hooke(de))    # stress that came in between the two gaps
         m2 = stress_history(g, mat, rec2.out, st2, fem.force(s1), ph, verbose, "gap 2, later"); U = cr.influence((cr.Q @ inherent_force(fem, m2).ravel()).reshape(-1, 3)); say("the same with the stress of earlier gaps")
     u = superpose(cr, U, setup.order)
     out = dict(ring=ring, material=mat, process=pr, setup=setup, model=g, heat1=r1, heat2=r2, gap1=m1, gap2=m2, cyclic=cr, influence=U, u=u, h=h, dt=dt, snaps1=rec.out, snaps2=rec2.out)

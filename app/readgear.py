@@ -1,0 +1,126 @@
+"""Read the gear's values from a solid model, given as triangles in mm (from SLDPRT or STEP through SOLIDWORKS, or an STL file).
+
+The part is cut at right angles to its axis. The number of teeth comes from the repetition around the circle, module and pressure
+angle from the involute fitted to the measured flank, all other sizes from the cuts. What can't be read stays None."""
+import numpy as np
+from scipy.optimize import minimize_scalar
+
+MODULES = (1, 1.125, 1.25, 1.375, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40)      # ISO 54:1996
+ANGLES = (20.0, 14.5, 15.0, 17.5, 22.5, 25.0, 30.0)
+RAYS = 14400
+inv = lambda a: np.tan(a) - a
+
+
+def stl(b):
+    """Triangles of an STL file, text or binary."""
+    n = int.from_bytes(b[80:84], "little") if len(b) > 84 else -1
+    if len(b) == 84 + 50 * n: return np.frombuffer(b, np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), n, 84)["v"].astype(float)
+    v = [q.split()[1:4] for q in b.decode("ascii", "replace").splitlines() if q.strip().startswith("vertex")]
+    if not v or len(v) % 3: raise ValueError("This is not a readable STL file.")
+    return np.array(v, float).reshape(-1, 3, 3)
+
+
+def upright(V):
+    """Turn the part so that its axis is z, starts at z = 0 and runs through the origin."""
+    c = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); A = np.linalg.norm(c, axis=1); V, c, A = V[A > 1e-12], c[A > 1e-12], A[A > 1e-12]; n = c / A[:, None]
+    w, Q = np.linalg.eigh((n * A[:, None]).T @ n / A.sum()); k = 0 if w[1] - w[0] > w[2] - w[1] else 2; ax = Q[:, k]; ax = ax * np.sign(ax[np.abs(ax).argmax()]); e = np.eye(3)[np.abs(ax).argmin()]; x = np.cross(e, ax); x /= np.linalg.norm(x); R = np.stack([x, np.cross(ax, x), ax])
+    V = V @ R.T; o = V.reshape(-1, 3).mean(0); W = V - o; vol = np.einsum("ij,ij->i", W[:, 0], np.cross(W[:, 1], W[:, 2])); mid = (vol[:, None] * W.sum(1) / 4).sum(0) / vol.sum() + o
+    return V - [mid[0], mid[1], V[..., 2].min()], abs(vol.sum()) / 6
+
+
+def cut(V, z):
+    """Pieces of line (n, 2, 2) where the plane at height z meets the part."""
+    s = V[..., 2] - z; V = V[(s.min(1) < 0) & (s.max(1) >= 0)]; s = V[..., 2] - z; P = []
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        on = (s[:, i] < 0) != (s[:, j] < 0); t = s[:, i] / np.where(on, s[:, i] - s[:, j], 1); P.append(np.where(on[:, None], V[:, i, :2] + t[:, None] * (V[:, j, :2] - V[:, i, :2]), np.nan))
+    P = np.stack(P, 1); k = np.argsort(np.isnan(P[..., 0]), axis=1, kind="stable")[:, :2]; return np.take_along_axis(P, k[..., None], 1)
+
+
+def edges(L):
+    """Smallest and largest radius of the cut on RAYS rays from the axis."""
+    a = np.arctan2(L[..., 1], L[..., 0]); d = (a[:, 1] - a[:, 0] + np.pi) % (2 * np.pi) - np.pi; st = 2 * np.pi / RAYS; lo, hi = np.full(RAYS, np.inf), np.zeros(RAYS)
+    p, q = np.where(d[:, None] >= 0, L[:, 0], L[:, 1]), np.where(d[:, None] >= 0, L[:, 1], L[:, 0]); a = np.where(d >= 0, a[:, 0], a[:, 1]); d = np.abs(d); n0 = np.ceil(a / st - .5).astype(int); m = np.floor((a + d) / st - .5).astype(int) - n0 + 1; i = np.repeat(np.arange(len(L)), np.maximum(m, 0)); k = n0[i] + np.arange(len(i)) - np.repeat(np.cumsum(np.maximum(m, 0)) - np.maximum(m, 0), np.maximum(m, 0))
+    t = (k + .5) * st; e = np.c_[np.cos(t), np.sin(t)]; u = q[i] - p[i]; den = e[:, 0] * u[:, 1] - e[:, 1] * u[:, 0]; r = (p[i, 0] * u[:, 1] - p[i, 1] * u[:, 0]) / np.where(np.abs(den) < 1e-12, np.nan, den); ok = np.isfinite(r); np.minimum.at(lo, k[ok] % RAYS, r[ok]); np.maximum.at(hi, k[ok] % RAYS, r[ok]); return lo, hi
+
+
+def teeth(r):
+    """(number, height, phase) of the repetition in a radius around the circle, or None."""
+    if not np.isfinite(r).all() or r.min() <= 0: return None
+    h = np.percentile(r, 97) - np.percentile(r, 3); f = np.abs(np.fft.rfft(r - r.mean())); f[:6] = 0; z = int(f[:RAYS // 8].argmax())
+    for d in (2, 3):                                      # a lower number that also repeats is the real one
+        if z % d == 0 and f[z // d] > .25 * f[z]: z //= d
+    whole = np.sqrt((f[z::z] ** 2).sum() / max((f ** 2).sum(), 1e-30)); return (z, h, np.angle(np.fft.rfft(r)[z]) - z * np.pi / RAYS) if z >= 8 and whole > .9 and h > .002 * r.mean() else None
+
+
+def circle(r):
+    """Radius of a round side. The corners of the triangles lie on the circle and their edges inside it, so the largest value near the middle one counts."""
+    m = np.median(r); q = r[np.abs(r - m) < 1e-4 * abs(m) + .02] if np.isfinite(m) else [m]; return float(np.percentile(q, 99))
+
+
+def read(V):
+    """Values of the page's gear and a sentence on where each comes from: ({name: value or None}, {name: text}, [remarks])."""
+    V, vol = upright(np.asarray(V, float)); H = V[..., 2].max(); n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); A = np.linalg.norm(n, axis=1) / 2; flat = np.abs(n[:, 2]) > 1.9999 * A; h = np.round(V[flat].mean(1)[:, 2], 2); lev = [k for k in np.unique(h) if A[flat][h == k].sum() > 1e-3 * A.sum()]
+    lev = np.unique(np.r_[0, lev, H]); lev = lev[np.r_[True, np.diff(lev) > .3]]; lev[-1] = H; got, why, say = {}, {}, []; slabs = []
+    for a, b in zip(lev[:-1], lev[1:]):
+        lo, hi = edges(cut(V, .5 * (a + b) + 1e-4 * (b - a))); slabs.append(dict(a=a, b=b, lo=lo, hi=hi, inner=teeth(lo), outer=teeth(hi)))
+    cand = [(s[k][1] * (s["b"] - s["a"]), k, s) for s in slabs for k in ("inner", "outer") if s[k]]
+    if not cand: raise ValueError("No gear teeth were found in this part. It must be one part with all its teeth modelled, not a plain ring and not a single tooth.")
+    _, side, g = max(cand, key=lambda q: q[0]); z = g[side][0]; key = "lo" if side == "inner" else "hi"; internal = side == "inner"; sg = 1 if internal else -1; i = j = slabs.index(g); like = lambda s: s[side] and s[side][0] == z and abs(s[side][1] - g[side][1]) < .1 * g[side][1]
+    while i and like(slabs[i - 1]): i -= 1
+    while j < len(slabs) - 1 and like(slabs[j + 1]): j += 1
+    z0, z1 = slabs[i]["a"], slabs[j]["b"]; face = z1 - z0; e = [teeth(edges(cut(V, z0 + w * face))[0 if internal else 1]) for w in (.15, .85)]
+    if all(e) and abs((e[1][2] - e[0][2] + np.pi) % (2 * np.pi) - np.pi) > .05: raise ValueError("The teeth are helical. This program calculates straight teeth only.")
+    r = g[key]; t = (np.arange(RAYS) + .5) * 2 * np.pi / RAYS; per = 2 * np.pi / z; phase = (t + g[side][2] / z + (0 if internal else per / 2) + per / 2) % per - per / 2     # 0 in the middle of a gap: the largest radius of an internal gear, the smallest of an external one
+    got["teeth"] = z; why["teeth"] = "Counted around the circle"; q = np.sort(r); m = max(RAYS // 200, 5); lowr, topr = np.median(q[:4 * m]), np.median(q[-4 * m:]); rt, rr = (lowr, topr) if internal else (topr, lowr); a = np.abs(phase); depth = abs(rr - rt)
+    w = (np.abs(r - rt) > .12 * depth) & (np.abs(r - rr) > .42 * depth); best = None
+    if w.sum() > 30:
+        def misfit(rb):                                   # involute: angle of the flank against radius
+            f = -sg * inv(np.arccos(np.clip(rb / r[w], -1, 1))); c = np.median(a[w] - f); return np.sqrt(np.mean((r[w] * (a[w] - f - c)) ** 2)), rb, c
+        top = r[w].min(); R = np.linspace(.80, .9999, 400) * top; k = min(range(400), key=lambda i: misfit(R[i])[0]); best = misfit(minimize_scalar(lambda q: misfit(q)[0], bounds=(R[max(k - 1, 0)], R[min(k + 1, 399)]), method="bounded", options=dict(xatol=1e-5)).x)
+    fit = []
+    if best and best[0] < .02 * depth:
+        for al in ANGLES:
+            for mod in MODULES:
+                rp = mod * z / 2; miss = abs(rp * np.cos(np.radians(al)) / best[1] - 1); ha, hf = -sg * (rt - rp) / mod, sg * (rr - rp) / mod
+                if miss < .004 and .4 < ha < 1.7 and .6 < hf < 1.8: fit.append((5 * miss + .02 * abs(ha - 1) + .02 * abs(hf - 1.25) + (0 if al == 20 else .004), mod, al, ha, hf))
+    if fit:
+        _, mod, al, ha, hf = min(fit); rp = mod * z / 2; got.update(module=float(mod), pressure_angle=al, addendum=round(ha, 3), dedendum=round(hf, 3)); why.update(module=f"Involute fitted to the flank within {best[0]:.3f} mm, next standard module (ISO 54)", pressure_angle="From the same involute", addendum=f"From the tip diameter {2 * rt:.2f} mm", dedendum=f"From the root diameter {2 * rr:.2f} mm")
+        half = float(best[2] - sg * inv(np.arccos(best[1] / rp))); d = 2 * rp * half - np.pi * mod / 2
+        if abs(d) > .03 * mod: say.append(f"The gap at the reference circle is {2 * rp * half:.2f} mm wide, {abs(d):.2f} mm {'more' if d > 0 else 'less'} than half a pitch. The program calculates with half a pitch, so this is not taken over. It comes from tooth thinning or from a profile shift of about {sg * d / (2 * mod * np.tan(np.radians(al))):+.2f} × module.")
+        rho = fillet(internal, mod, z, al, ha, hf, phase, r); got["fillet"] = rho[0]; why["fillet"] = f"Fits the measured root within {rho[1]:.2f} mm" if rho[0] else "The root of the model has another shape"
+    else: say.append("The flanks do not follow a standard involute. Module and pressure angle must be entered by hand."); why.update({k: "Not read from the flanks" for k in ("module", "pressure_angle", "addendum", "dedendum", "fillet")}); got.update({k: None for k in ("module", "pressure_angle", "addendum", "dedendum", "fillet")})
+    got["face"] = round(face, 3); why["face"] = "Length of the teeth along the axis"; back = g["hi"] if internal else g["lo"]; back = back[np.isfinite(back) & (back > 0)]; bk = circle(back); wall = sg * (bk - rr); got["wall"] = round(wall, 3) if wall > 0 else None; why["wall"] = f"From the root to the {'outer' if internal else 'inner'} side, diameter {2 * bk:.2f} mm"
+    thin = min((sg * (circle(s["hi" if internal else "lo"]) - rr) for s in slabs[i:j + 1]), default=wall)
+    if wall - thin > .5: say.append(f"The steel behind the teeth is not equally thick. The thickness in the main cut is used; the thinnest is {thin:.1f} mm.")
+    def shoulder(S):
+        """Thickness and radius of the steel beside the teeth that covers the gap."""
+        th, rad = 0.0, None
+        for s in S:
+            v = circle(s[key])
+            if not np.isfinite(v) or sg * (rr - v) < .15 * depth: break
+            th += s["b"] - s["a"]; rad = v if rad is None or sg * (rad - v) > 0 else rad
+        return th, rad
+    ends = [shoulder(slabs[:i][::-1]), shoulder(slabs[j + 1:])]; have = [q for q in ends if q[1] is not None]
+    if len(have) == 1:
+        th, rad = have[0]; got["shoulder"] = round(th, 3); why["shoulder"] = "Steel beside the teeth at one end"; past = sg * (rt - rad)
+        if past > 0: got["kind"] = "C" if internal else "A"; got["depth"] = round(past, 3); why["depth"] = f"The shoulder reaches diameter {2 * rad:.2f} mm"
+        else: got["kind"] = "C" if internal else "De"; got["depth"] = None if internal else round(sg * (rad - rr) * -1, 3); why["depth"] = "The shoulder ends below the tooth tips"
+    else:
+        got.update(kind="C" if internal else "A", shoulder=None, depth=None); why.update(shoulder="No shoulder beside the teeth" if not have else "Steel on both ends of the teeth", depth="No single shoulder"); say.append("The program calculates a gear with one shoulder beside the teeth. " + ("This part has none: enter the smallest one allowed, or the real one if it is missing in the model." if not have else "This part has one at each end: enter the one at the scan end."))
+        if not internal and not have:
+            beside = [s for s in (slabs[i - 1] if i else None, slabs[j + 1] if j < len(slabs) - 1 else None) if s]
+            if len(beside) == 1 and np.median(beside[0]["hi"]) < rr: s = beside[0]; v = circle(s["hi"]); got.update(kind="De", shoulder=round(s["b"] - s["a"], 3), depth=round(rr - v, 3)); why.update(shoulder="Body beside the toothed flange", depth=f"The body has diameter {2 * v:.2f} mm"); say.pop()
+    why["kind"] = "Teeth on the inside" if internal else "Teeth on the outside"; return {k: v if v is None or isinstance(v, (str, int)) else float(v) for k, v in got.items()}, why, say
+
+
+def fillet(internal, mod, z, al, ha, hf, phase, r):
+    """Root radius (x module) whose outline fits the measured root best, and the misfit in mm; None when none fits."""
+    from ringsim.geometry import Ring, gap_profile
+    rp = mod * z / 2; s = -1 if internal else 1; tip = rp + s * ha * mod; X = np.c_[r * np.sin(np.abs(phase)), r * np.cos(phase)]; low = np.abs(r - (rp - s * hf * mod)) < .45 * (ha + hf) * mod; X = X[low]; best = (None, 1e9)
+    from scipy.spatial import cKDTree
+    for f in np.arange(.10, .61, .01):
+        try: x, y, *_, rho = gap_profile(Ring(gear_location="C" if internal else "A", C=2 * tip if internal else 1, A=2 * tip, module=mod, teeth=z, pressure_angle=al, addendum=ha, dedendum=hf, fillet=float(f)), 400)
+        except Exception: continue
+        e = float(np.sqrt((cKDTree(np.c_[x, y]).query(X)[0] ** 2).mean()))
+        if e < best[1] - 1e-4: best = (round(float(rho / mod), 3), e)
+    return best if best[1] < .03 * mod else (None, best[1])

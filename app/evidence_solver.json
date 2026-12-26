@@ -467,9 +467,14 @@
     "cite": "Pavlina, Van Tyne (2008), Correlation of Yield Strength and Tensile Strength with Hardness for Steels, J. Materials Engineering and Performance",
     "url": "https://doi.org/10.1007/s11665-008-9225-5",
     "checked": "record only"
+   },
+   {
+    "cite": "EN 10269:2001, 42CrMo4 +QT, lowest proof strength at 20 to 500 C, as printed in Lucefin Group's technical card",
+    "url": "https://www.lucefin.com/wp-content/files_mf/0242crmo472.pdf",
+    "checked": "abstract"
    }
   ],
-  "note": "The factors with temperature come from a damaged table copy and are marked unverified in the material list. EN 10269 values for quenched and tempered 42CrMo4 up to 500 C would lower the change in diameter by about 3 %; they are not in use."
+  "note": "Above 500 C, and for the other steels, the factors with temperature come from a damaged table copy and are marked unverified in the material list. For 42CrMo4 up to 500 C they come from EN 10269 since solver 0.6.0 (read from a steel maker's card, not from the standard itself); this lowers the change in diameter by about 3 %."
  },
  {
   "group": "Stress and distortion",
@@ -595,13 +600,24 @@
  },
  {
   "group": "Stress and distortion",
-  "what": "Every gap after the first behaves like the second",
-  "formula": "strain of gap 2 placed in all pitches, mirrored where the order demands it",
+  "what": "Gaps hardened earlier leave stress for the later ones",
+  "formula": "elastic stress of all earlier gaps, averaged over the ring, added before a pitch's first gap and before its second",
   "used_for": "Ring result from two calculated gaps",
-  "code": "distortion.py: superpose, earlier_gap_displacement",
-  "basis": "own assumption",
-  "sources": [],
-  "note": "No source; tested on the example ring. In a direct five-pitch model the first gap agrees with the shortcut within 1 %; the second and third change the four mean diameters 3 to 4 % and 3 to 6 % less (mesh 6 mm). Later gaps carry elastic stress from the gaps before them, which lowers the change in the four mean diameters by 3 to 7 % and the flatness by 11 to 19 % (mean over all gaps, setting earlier_gaps, off by default). A ring that has warmed up shrinks less still; how warm it gets must be measured."
+  "code": "distortion.py: earlier_gap_displacement, superpose",
+  "basis": "adapted",
+  "sources": [
+   {
+    "cite": "Ueda, Fukuda, Tanigawa (1979), New Measuring Method of 3-Dimensional Residual Stresses Based on Theory of Inherent Strain",
+    "url": "https://doi.org/10.2534/jjasnaoe1968.1979.203",
+    "checked": "record only"
+   },
+   {
+    "cite": "Deng, Ma, Murakawa (2011), Finite Element Analysis of Welding Distortion in a Large Thin-plate Panel Structure, Transactions of JWRI 40(1), 89-100",
+    "url": "https://ir.library.osaka-u.ac.jp/repo/ouka/all/5503/jwri40_01_089.pdf",
+    "checked": "full text"
+   }
+  ],
+  "note": "Our own step on top of the inherent-strain method of the sources. Before solver 0.6.0 every gap after the first was simply taken to behave like the second. On the example ring the new step lowers the change in the four mean diameters by 3 to 7 % and the flatness by 9 to 19 %, in both hardening orders. A direct five-pitch model shows the same direction: the second and third gap change these diameters 3 to 4 % and 3 to 6 % less (mesh 6 mm). All gaps share the mean effect. The warming of the whole ring is not included and must be measured."
  },
  {
   "group": "Stress and distortion",

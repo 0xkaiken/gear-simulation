@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import ranges, section, store, ui
+from ringsim.geometry import Ring
 
 S = st.session_state; allr = store.runs()
 if not allr: st.info("Nothing calculated yet. Go to Design and start a run."); st.stop()
@@ -39,7 +40,7 @@ st.markdown(f"**{label}.** {('Reason: ' + why + '. ') if why else ''}")
 get = lambda s: next((q for q in rows if q["name"].startswith(s)), None); k = st.columns(6); st.caption("Only the gear is heat treated: the tooth gap down to the tooth root. Depths and temperatures are at mid face width.")
 k[0].metric("Hardened depth, root", f"{kp['depth_root']:.1f} mm", help=f"Depth to {lim} HV"); k[1].metric("Hardened depth, flank", f"{kp['depth_flank']:.1f} mm", help=f"Depth to {lim} HV"); k[2].metric("Surface hardness, root / flank", f"{kp['HV_root']:.0f} / {kp['HV_flank']:.0f} HV"); k[3].metric("Peak temperature", f"{kp['T_peak']:.0f} °C"); k[4].metric("Power at the coil", f"{kp['P_min']:.0f} to {kp['P_max']:.0f} kW"); k[5].metric("Next gap reaches", f"{kp['T_next']:.0f} °C", help="A hardened flank is tempered above about 200 °C")
 
-tabs = st.tabs(["Along the gear", "Below the surface", "Temperature", "Drawing with dimensions", "Warnings and checks"])
+tabs = st.tabs(["Along the gear", "Below the surface", "Temperature", "Drawing and solid model", "Warnings and checks"])
 with tabs[0]:
     sec = section.load(run); st.subheader("Section along the gear, from the scan start to the scan end"); st.caption("Cut through the middle of a tooth gap, seen from the side. The top edge is the surface of the tooth root, and the steel lies below it.")
     a, b = st.columns([3, 1], vertical_alignment="bottom"); show = a.segmented_control("Show", [q for q in section.MAPS if q in sec["v"]], default="HV", format_func=lambda q: section.MAPS[q][0], key="secmap", label_visibility="collapsed") or "HV"; grid = b.toggle("Mesh lines", key="secmesh")
@@ -59,7 +60,7 @@ with tabs[2]:
     with b: st.subheader("Power at the coil"); on = z["P"] > 0; st.altair_chart(ui.lines(pd.DataFrame(dict(t=z["t"][on], v=z["P"][on] / 1e3 / c["process"]["efficiency"], s="Power at the coil")), "t", "v", "s", "Time (s)", "Power (kW)", ["Power at the coil"], [ui.BLUE], 360, True), width="stretch")
 with tabs[3]:
     st.caption("Drawn from the values entered for this design, with the calculated hardened zone in orange. All sizes in mm.")
-    ui.show_sheet(lambda k, d: ui.run_sheet(str(run["folder"]), (run["folder"] / "view.bin").stat().st_mtime, k, d), store.slug(c["title"]), "rsheet")
+    ui.show_sheet(lambda k, d: ui.run_sheet(str(run["folder"]), (run["folder"] / "view.bin").stat().st_mtime, k, d), store.slug(c["title"]), "rsheet"); ui.show_solid(Ring(**c["ring"]), c["title"], "rsolid", run if full else None)
 with tabs[4]:
     for w in res["warnings"]: st.warning(w + ui.warn_note(w))
     if not res["warnings"]: st.success("No warnings.")

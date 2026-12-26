@@ -43,3 +43,16 @@ drawing.svg
 /drawings/
 *.slddrw
 *.SLDDRW
+
+# Parts and assemblies loaded into the app, and 3D files made for the view
+*.sldprt
+*.SLDPRT
+*.sldasm
+*.SLDASM
+*.stl
+*.STL
+*.STEP
+*.STP
+*.DXF
+*.DWG
+*.ring3d

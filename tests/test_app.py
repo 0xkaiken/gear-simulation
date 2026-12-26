@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 ROOT = Path(__file__).resolve().parent.parent; sys.path[:0] = [str(ROOT / "app"), str(ROOT)]
 pytest.importorskip("streamlit"); pytest.importorskip("reportlab")
-import drawing, evidence, fields, gear, ranges, report, section, store, worker
+import drawing, evidence, fields, gear, ranges, readdraw, readgear, report, section, solid, store, worker
 from ringsim.geometry import Ring
 
 
@@ -88,8 +88,98 @@ def test_drawing_as_dxf(run):
     assert all(any(abs(g - w) < .01 for g in got) for w in (q["Hi"], q["Hi"] - q["flange"], q["flange"])), got; assert any("Uncalibrated, trend only" in e.dxf.text for e in d.modelspace().query("TEXT"))
 
 
+def test_no_file_waits_for_download():
+    """Every download is made when its button is pressed; a file made in advance is fetched as soon as the page opens."""
+    import ast
+    for p in [ROOT / "app" / "ui.py", *(ROOT / "app" / "pages_").glob("*.py")]:
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "download_button": assert isinstance(n.args[1], (ast.Lambda, ast.Attribute)), f"{p.name}:{n.lineno}"
+
+
 def test_viewer_file_is_no_download(run):
     assert store.publish(run["folder"] / "view.bin").endswith(".ring3d")
+
+
+GEARS = ["C", "A", "De"]
+
+
+def of_kind(k): return Ring(**gear.to_ring(dict(gear.START[k], kind=k, pressure_angle=20.0, addendum=1.0, dedendum=1.25, fillet=.38)))
+
+
+def closed(step):
+    """Every edge of a closed solid belongs to two faces that run along it in opposite directions."""
+    import collections, re
+    n = collections.Counter(re.findall(rb"ORIENTED_EDGE\('',\*,\*,(#\d+),(\.[TF]\.)\)", step)); e = {q for q, _ in n}; assert set(re.findall(rb"(#\d+)=EDGE_CURVE", step)) == e
+    return all(n[q, b".T."] == n[q, b".F."] == 1 for q in e)
+
+
+@pytest.mark.parametrize("k", GEARS)
+def test_solid_as_entered_is_closed(k): assert closed(solid.as_entered(of_kind(k), "x"))
+
+
+def test_solid_after_hardening(run):
+    """Closed, marked as uncalibrated, and the tip circle moves by the reported change."""
+    a, b = (solid.after_hardening(run, "x", scale=s) for s in (0, 1)); assert closed(a) and closed(b) and b"Uncalibrated, trend only" in b
+    import re
+    p, q = (np.array([[float(v) for v in m.split(b",")] for m in re.findall(rb"CARTESIAN_POINT\('',\(([^)]*)\)\)", t)]) for t in (a, b)); r, s = (np.hypot(v[:, 0], v[:, 1]) for v in (p, q)); on = abs(r - run["case"]["ring"]["DL"] / 2) < .02
+    want = next(v["value"] for v in run["res"]["rows"] if v["name"].startswith("DL, ") and v["name"].endswith("mean change")); assert abs(2 * (s - r)[on].mean() - want) < .06 * abs(want)
+
+
+def triangles(ring):
+    """The ring as triangles, made here from its outline and not by the program's own solid."""
+    from ringsim.geometry import gap_profile
+    x, y, *_ = gap_profile(ring, 300); i = np.unique(np.linspace(0, len(x) - 1, 160).astype(int)); th, r = np.arctan2(x[i], y[i]), np.hypot(x[i], y[i]); per = 2 * np.pi / ring.teeth; t1 = np.r_[-th[::-1], th[1:], np.linspace(th[-1], per - th[-1], 6)[1:-1]]; r1 = np.r_[r[::-1], r[1:], np.full(4, ring.r_tip)]
+    t = np.concatenate([t1 + k * per for k in range(ring.teeth)]); r = np.tile(r1, ring.teeth); q = solid.parts(ring); at = lambda r, z: np.c_[r * np.cos(t), r * np.sin(t), np.full(len(t), z)]
+    L = [at(r, q["free"]), at(r, q["step"]), at(q["sh"], q["step"]), at(q["sh"], q["far"]), at(q["back"], q["far"]), at(q["back"], q["free"])]; V = []
+    for a, b in zip(L, L[1:] + L[:1]): c, d = np.roll(a, -1, 0), np.roll(b, -1, 0); V += [np.stack([a, c, d], 1), np.stack([a, d, b], 1)]
+    return np.concatenate(V)
+
+
+@pytest.mark.parametrize("k", GEARS)
+def test_gear_is_read_from_a_solid_model(k):
+    """Turned and moved in space, the model still gives the values that it was made from."""
+    from scipy.spatial.transform import Rotation
+    V = triangles(of_kind(k)) @ Rotation.from_euler("xyz", [70, 20, 10], degrees=True).as_matrix().T + [100, -300, 50]; got, why, _ = readgear.read(V); want = gear.from_ring(of_kind(k).as_dict()); assert got["kind"] == k and got["teeth"] == want["teeth"] and got["module"] == want["module"] and got["pressure_angle"] == 20
+    for n in ("addendum", "dedendum", "fillet"): assert abs(got[n] - want[n]) < .02, n
+    for n in ("face", "wall", "shoulder", "depth"): assert abs(got[n] - want[n]) < .05, n
+    assert all(why[n] for n in got)
+
+
+def test_part_from_solidworks(monkeypatch):
+    """Texts in the part are compared with its shape; a shifted profile is reported and not hidden."""
+    import loadgear
+    V = triangles(of_kind("A")); monkeypatch.setattr(loadgear.solidworks, "triangles", lambda d, e: (V, {"Module": "8", "Number of teeth": "150", "Material": "42CrMo4", "Part Number": "7"})); loadgear.values.clear(); got, _, say, more = loadgear.values(b"1", ".sldprt")
+    assert got["teeth"] == 148 and any("150" in t for t in say) and not any(t.startswith("Module") for t in say) and any("42CrMo4" in t for t in say) and "Part Number: 7" in more
+
+
+def test_plain_ring_is_no_gear():
+    V = triangles(of_kind("C")); r = np.hypot(V[..., 0], V[..., 1]); low = r < 540; V[..., :2] = np.where(low[..., None], V[..., :2] * (450 / r)[..., None], V[..., :2])
+    with pytest.raises(ValueError, match="No gear teeth"): readgear.read(V)
+
+
+def sheet(cells, notes=()):
+    import ezdxf, io
+    d = ezdxf.new(); m = d.modelspace()
+    for i, row in enumerate(cells):
+        for j, t in enumerate(row): m.add_text(t, height=3).set_placement((200 + 50 * j, 250 - 7 * i))
+    for i, t in enumerate(notes): m.add_mtext(t, dxfattribs=dict(char_height=3, insert=(10, 100 - 20 * i)))
+    f = io.StringIO(); d.write(f); return f.getvalue().encode()
+
+
+def test_gear_is_read_from_a_drawing(run):
+    """The program's own drawing, and tables in Turkish and German with threads and scales beside them."""
+    for k in ("pdf", "dxf"):
+        got = readdraw.read(drawing.save(drawing.of_run(run), k), "." + k)[0]; want = gear.from_ring(run["case"]["ring"])
+        for n in ("module", "teeth", "pressure_angle", "face", "wall", "shoulder", "depth"): assert got[n] == pytest.approx(want[n], abs=.05), (k, n)
+    got, why, say, more = readdraw.read(sheet([("Modül", "m", "14"), ("DİŞ SAYISI", "z", "68"), ("Kavrama Açısı", "α", "20°"), ("Diş Üstü Çapı", "da", "Ø924 h11"), ("Diş Dibi Çapı", "df", "Ø987")], ["20xM16 / 42CrMo4+QT", "DETAY Z 5:1"]), ".dxf")
+    assert (got["kind"], got["module"], got["teeth"], got["pressure_angle"], got["addendum"], got["dedendum"]) == ("C", 14, 68, 20, 1, 1.25) and got["face"] is None and "Not found" in why["face"] and any("42CrMo4" in t for t in say)
+    got = readdraw.read(sheet([("Modul", "mn", "8"), ("Zähnezahl", "z", "148"), ("Kopfkreisdurchmesser", "da", "1200 -0,5"), ("Zahnbreite", "b", "54,0")]), ".dxf")[0]; assert (got["kind"], got["module"], got["teeth"], got["face"]) == ("A", 8, 148, 54)
+
+
+def test_drawing_is_not_guessed():
+    got, _, say, _ = readdraw.read(sheet([("Module 14",), ("Module 12",), ("M16",), ("B-B",)]), ".dxf"); assert all(v is None for v in got.values()) and any("several values" in t for t in say)
+    with pytest.raises(ValueError, match="helix"): readdraw.read(sheet([("Helix angle", "12°")]), ".dxf")
+    with pytest.raises(ValueError, match="no readable text"): readdraw.read(sheet([]), ".dxf")
 
 
 def test_bad_input_is_reported(tmp_path):

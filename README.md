@@ -32,19 +32,19 @@ guide calls 1 to 4 and 0.5 to 1 acceptable. `mesh.info["quality"]` gives these f
 
 `ring_mesh.h` sets the mesh of the ring calculation the same way.
 
-| `h` in mm | Nodes, example ring | Time for one ring | Root diameter below fine-mesh value | Raceway diameter | Flatness | Use |
+| `h` in mm | Nodes, example ring | Time for one ring | Root diameter below fine-mesh value | Raceway diameter | Flatness, upper face | Use |
 |---|---|---|---|---|---|---|
-| 4 | 7,794 | 4.4 min | 9.5 % | 6.9 % | 19 % | quick look, comparing designs |
-| 3 | 14,781 | 9.8 min | 5.4 % | 3.9 % | 10.7 % | everyday runs |
-| 2.5 | 21,252 | 15.6 min | 3.7 % | 2.7 % | 7.4 % | check |
-| 2 | 37,701 | 34.7 min | 2.4 % | 1.7 % | 4.8 % | final check |
+| 4 | 7,794 | 6.0 min | 9.9 % | 7.1 % | 20.4 % | quick look, comparing designs |
+| 3 | 14,781 | 13.4 min | 5.6 % | 4.0 % | 11.5 % | everyday runs |
+| 2.5 | 21,252 | 20.0 min | 3.9 % | 2.8 % | 8.0 % | check |
+| 2 | 37,701 | 51.4 min | 2.5 % | 1.8 % | 5.1 % | final check |
 
-Times: 4 cores, 15 GB RAM, `h_ring` 3.5, nothing else running, without the range runs, `OPENBLAS_NUM_THREADS=1` (set by the package if it is
+Measured with solver 0.6.0. Times: 4 cores, 15 GB RAM, `h_ring` 3.5, nothing else running, without the range runs, `OPENBLAS_NUM_THREADS=1` (set by the package if it is
 imported before numpy; without it a run takes about twice as long). The errors come from a straight line in `h`
-squared through runs with `h` 4, 3.5, 3, 2.5 and 2. A single run can lie off that line by about 9 % for the diameters and 15 % for flatness
-(90 %), on fine meshes too, most likely because the edge of the hardened zone is thinner than a cell. The hardened depth shows no trend with
-`h`; it varies by about 8 %. The old mesh (0.4.0) and this one lead to the same four mean diameters for an infinitely fine mesh within 2 %.
-Halving both time steps at `h` 3 changes the ring results by at most 1.2 % (taper of the flange diameter: 4 %, which is 0.0004 mm).
+squared through runs with `h` 4, 3.5, 3, 2.5 and 2. A single run can lie off that line by about 9 % for the root and raceway diameters, 11 % for the
+tip diameter, 16 % for the flatness of the upper face and 30 % for the lower face (90 %), on fine meshes too, most likely because the edge of the hardened zone is thinner than a cell. The hardened depth shows no trend with
+`h`; it varies by about 8 %. With solver 0.5.0, the old mesh (0.4.0) and this one led to the same four mean diameters for an infinitely fine mesh within 2 %.
+Halving both time steps at `h` 3 (also 0.5.0) changed the ring results by at most 1.2 % (taper of the flange diameter: 4 %, which is 0.0004 mm).
 
 `ringsim/fields.py` saves all 3D results of a run in one `.npz` file; its first lines describe the content.
 
@@ -94,17 +94,16 @@ Pitch deviations and surface temperature can be written down but are not used in
   over the height. For a pure oval it is half the ovality. Tooth thickness is given twice: at the pitch circle, and as an inspector
   finds it from the dimension between (bore gear) or over (outer gear) two balls that touch the flanks at the pitch circle. The
   second also contains the change in diameter, so the two differ on purpose.
-- `earlier_gaps` (off by default) repeats the two gaps with the mean elastic stress that all gaps hardened
-  before leave in the ring. It adds the time of two stress steps.
+- `earlier_gaps` (on by default since 0.6.0) repeats the two gaps with the mean elastic stress that all gaps hardened
+  before leave in the ring, before a pitch's first gap and before its second. A first pass with a third of the stress steps supplies it. Set it to false for the older, simpler way.
 - `prior_hoop_stress` sets stress already in the ring from turning or rolling. `tempering` adds a furnace temper.
 - `fixture_stiffness` is the axial stiffness of the clamps, spread evenly over the drawing's upper face. Single clamps at
   fixed positions are not modelled yet.
 
 ## Known limits
 
-- By default every gap after the first is treated like the second. On the example ring the stress of earlier gaps lowers the change
-  in the mean diameters by 3 to 7 % (`earlier_gaps`). The warming of the whole ring over many gaps is not included; it lowers the
-  change further, so note the ring's temperature at the end of hardening.
+- All gaps share one mean effect of the gaps before them; single gaps differ from it by a few percent. The warming of the
+  whole ring over many gaps is not included; it lowers the change further, so note the ring's temperature at the end of hardening.
 - Bolt holes lower the stiffness of the flange. They are not meshed, so local distortion between holes is not shown.
 - Balls and the second ring are left out: the ring is calculated alone.
 - Creep during tempering is not included.

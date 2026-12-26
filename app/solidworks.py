@@ -1,7 +1,11 @@
-"""Turn the DXF drawing into a real SOLIDWORKS drawing (SLDDRW). Only SOLIDWORKS itself can write that format, so this
-starts the SOLIDWORKS of this computer, has it import the DXF as a drawing and save it. Run as: python solidworks.py in.dxf out.slddrw"""
-import os, subprocess, sys, tempfile, time
+"""Work that only SOLIDWORKS itself can do, done by the SOLIDWORKS of this computer, in a process of its own.
+Run as: python solidworks.py JOB in out [properties.json]
+  drawing  DXF to SLDDRW          part  STEP to SLDPRT, with the texts of properties.json as custom properties
+  dxf      SLDDRW to DXF          solid SLDPRT or STEP to NPZ: v = triangles in mm (n, 3, 3), texts = properties as JSON"""
+import io, json, os, shutil, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
+
+ENDS = dict(drawing=(".dxf", ".SLDDRW"), part=(".step", ".SLDPRT"), solid=(".SLDPRT", ".npz"), dxf=(".SLDDRW", ".dxf"))
 
 
 def installed():
@@ -12,25 +16,42 @@ def installed():
     except OSError: return False
 
 
-def convert(dxf_bytes, timeout=300):
-    """The drawing as SLDDRW, written by SOLIDWORKS. Raises RuntimeError with a readable reason."""
+def convert(data, job="drawing", properties=None, end=None, timeout=600):
+    """The bytes of the new file, made by SOLIDWORKS. end: ending of the input, for example .step for the job solid. Raises RuntimeError with a readable reason."""
+    if not installed(): raise RuntimeError("SOLIDWORKS was not found on this computer.")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        a, b = Path(d) / "drawing.dxf", Path(d) / "drawing.SLDDRW"; a.write_bytes(dxf_bytes)
-        try: r = subprocess.run([sys.executable, str(Path(__file__)), str(a), str(b)], capture_output=True, text=True, timeout=timeout)
+        a, b, p = Path(d) / ("in" + (end or ENDS[job][0])), Path(d) / ("out" + ENDS[job][1]), Path(d) / "properties.json"; a.write_bytes(data)
+        if properties: p.write_text(json.dumps(properties), encoding="utf-8")
+        try: r = subprocess.run([sys.executable, str(Path(__file__)), job, str(a), str(b)] + ([str(p)] if properties else []), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired: raise RuntimeError("SOLIDWORKS did not answer in time. Look whether it shows a message, close it and try again.")
-        if r.returncode or not b.exists(): raise RuntimeError((r.stderr.strip().splitlines() or ["SOLIDWORKS did not save the drawing."])[-1])
+        if r.returncode or not b.exists(): raise RuntimeError((r.stderr.strip().splitlines() or ["SOLIDWORKS did not save the file."])[-1])
         return b.read_bytes()
 
 
-DRAWING, TO_DRAWING, MM, A3, SILENT, NO_REBUILD = 3, 1, 0, 8, 1, 1      # values from SOLIDWORKS' own list, swconst.tlb
+def triangles(data, end):
+    """Surface of a part (SLDPRT or STEP) as triangles in mm, shape (n, 3, 3), and the texts stored in it."""
+    import numpy as np
+    with np.load(io.BytesIO(convert(data, "solid", end=end))) as z: return z["v"], json.loads(str(z["texts"]))
 
 
-def main(dxf, out, wait=180):
-    """Runs in its own process. A SOLIDWORKS that is already open stays open, with its documents."""
+# --- below: runs in its own process ----------------------------------------------------------------------------------
+PART, DRAWING, TO_DRAWING, MM, A3, SILENT, READ_ONLY, DETAILING, NOT_FOUND, NO_REBUILD, SOLID, TEXT = 1, 3, 1, 0, 8, 1, 2, 1024, 2, 1, 0, 30      # values from SOLIDWORKS' own list, swconst.tlb
+# user settings that would open a window or change the result: kind, number, value for the time of the call
+IMPORT = [("Toggle", 691, False), ("Toggle", 690, False), ("Toggle", 291, False), ("Toggle", 639, False), ("Toggle", 111, True)]      # 3D Interconnect (would keep a link to the STEP file), import diagnostics (3), default templates
+MESH = [("Toggle", 69, True), ("Toggle", 70, False), ("Toggle", 191, False), ("Toggle", 71, True), ("Toggle", 72, True), ("IntegerValue", 211, MM), ("IntegerValue", 78, 3), ("DoubleValue", 2, 5e-6), ("DoubleValue", 3, .0873)]      # STL: binary, no message, no preview, keep the position, one file, mm, custom quality, deviation in m, angle
+DXF = [("Toggle", 8, False), ("Toggle", 21, True), ("Toggle", 453, False), ("IntegerValue", 0, 6), ("IntegerValue", 1, 0), ("IntegerValue", 253, 0), ("IntegerValue", 136, 0)]      # no map file, no map window, no warning on hidden layers, R2010, TrueType, active sheet only, sheet scale as it is
+KEEP = Path(tempfile.gettempdir()) / "ringsim-solidworks-settings.json"      # the user's settings while they are changed, in case this process is stopped
+
+
+def main(job, src, out, properties=None, wait=180):
+    """A SOLIDWORKS that is already open stays open, with its documents."""
     import pythoncom, pywintypes
     import win32com.client as w32
     from win32com.client.dynamic import CDispatch, Dispatch as late
-    dxf, out = os.path.abspath(dxf), os.path.abspath(out); ref = lambda: w32.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    if job not in ENDS: raise RuntimeError(f"Unknown job {job}.")
+    src, out = Path(src).resolve(), Path(out).resolve(); NONE = w32.VARIANT(pythoncom.VT_DISPATCH, None)
+    if not src.exists(): raise RuntimeError(f"File not found: {src.name}")
+    ref = lambda t=pythoncom.VT_I4, v=0: w32.VARIANT(pythoncom.VT_BYREF | t, v)
 
     def val(o, name):
         """A member without arguments: late binding gives it as a value or as a method."""
@@ -43,31 +64,89 @@ def main(dxf, out, wait=180):
     pythoncom.CoInitialize()
     try: sw, was_open = late(w32.GetActiveObject("SldWorks.Application")), True
     except pywintypes.com_error: sw, was_open = late(w32.Dispatch("SldWorks.Application")), False
-    title = front = None
-    try:
-        end = time.time() + wait
-        while not was_open and not val(sw, "StartupProcessCompleted"):
-            if time.time() > end: raise RuntimeError("SOLIDWORKS did not finish starting. It may be showing a message.")
-            time.sleep(.5)
-        a = sw.ActiveDoc; front = val(a, "GetTitle") if a else None; data = sw.GetImportFileData(dxf)
-        if data is None: raise RuntimeError("SOLIDWORKS gave no import settings for the DXF file.")
-        data = late(data); put(data, "ImportMethod", "", TO_DRAWING); put(data, "LengthUnit", "", MM)
-        if not data.SetPaperSize("", A3, 0.0, 0.0): raise RuntimeError("SOLIDWORKS refused the A3 sheet.")
-        data.SetSheetScale("", 1.0, 1.0); put(data, "ImportDimensions", "", True); put(data, "ImportHatch", "", True)
-        err = ref(); doc = sw.LoadFile4(dxf, "", data, err)
-        if doc is None: raise RuntimeError(f"SOLIDWORKS could not read the DXF file (error {err.value}).")
-        doc = late(doc); title = val(doc, "GetTitle")
-        if val(doc, "GetType") != DRAWING: raise RuntimeError("SOLIDWORKS did not import the file as a drawing.")
-        e = doc.SaveAs3(out, 0, SILENT); title = val(doc, "GetTitle")
-        if e or not os.path.exists(out): raise RuntimeError(f"SOLIDWORKS could not save the drawing (error {e}).")
-    finally:
-        if title: sw.CloseDoc(title)
-        if front:
-            try: sw.ActivateDoc3(front, False, NO_REBUILD, ref())
-            except pywintypes.com_error: pass
-        if not was_open: sw.ExitApp()
+    doc = title = front = None
+
+    def setting(kind, n, v): getattr(sw, "SetUserPreference" + kind)(n, v)
+
+    def restore():
+        if KEEP.exists():
+            for q in json.loads(KEEP.read_text()): setting(*q)
+            KEEP.unlink()
+
+    def remember(rows):
+        restore(); KEEP.write_text(json.dumps([(k, n, getattr(sw, "GetUserPreference" + k)(n)) for k, n, _ in rows]))
+
+    def took(d, kind, what):
+        nonlocal doc, title
+        if d is None: raise RuntimeError(f"SOLIDWORKS could not read the file (error {err.value}).")
+        doc = late(d); title = val(doc, "GetTitle")
+        if val(doc, "GetType") != kind: raise RuntimeError(f"The file did not open as a {what}.")
+
+    def fail(t): raise RuntimeError(t)
+
+    def save(p):
+        e, w = ref(), ref(); ok = late(doc.Extension).SaveAs(str(p), 0, SILENT, NONE, e, w)
+        return ok and p.exists() or fail(f"SOLIDWORKS could not save the file (error {e.value}).")
+
+    def bodies():
+        b = [late(q) for q in doc.GetBodies2(SOLID, False) or ()]
+        return b or fail("The file holds no solid body, only surfaces or nothing.")
+
+    def texts():
+        t = {}; c = val(late(late(doc.ConfigurationManager).ActiveConfiguration), "Name")
+        for k in ("", c):                                                   # values of the configuration win over those of the file
+            m = late(late(doc.Extension).CustomPropertyManager(k))
+            for n in val(m, "GetNames") or ():
+                a, b, y, z = ref(pythoncom.VT_BSTR, ""), ref(pythoncom.VT_BSTR, ""), ref(pythoncom.VT_BOOL, False), ref(pythoncom.VT_BOOL, False); m.Get6(n, False, a, b, y, z); t[n] = b.value or a.value
+        t["Material"] = doc.GetMaterialPropertyName2(c, ref(pythoncom.VT_BSTR, "")) or t.get("Material", ""); return t
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        a = Path(d) / f"ringsim-{uuid.uuid4().hex[:10]}{src.suffix}"; b = a.with_suffix(ENDS[job][1]); shutil.copyfile(src, a); err = ref()      # a copy with a name of its own: a document of the user is never opened, saved or closed
+        try:
+            end = time.time() + wait
+            while not was_open and not val(sw, "StartupProcessCompleted"):
+                if time.time() > end: raise RuntimeError("SOLIDWORKS did not finish starting. It may be showing a message.")
+                time.sleep(.5)
+            f = sw.ActiveDoc; front = val(f, "GetTitle") if f else None; step = a.suffix.lower() in (".step", ".stp")
+            rows = (IMPORT if step else []) + (DXF if job == "dxf" else []); remember(rows + (MESH if job == "solid" else [])); [setting(*q) for q in rows]
+            if job == "drawing":
+                data = sw.GetImportFileData(str(a))
+                if data is None: raise RuntimeError("SOLIDWORKS gave no import settings for the DXF file.")
+                data = late(data); put(data, "ImportMethod", "", TO_DRAWING); put(data, "LengthUnit", "", MM)
+                if not data.SetPaperSize("", A3, 0.0, 0.0): raise RuntimeError("SOLIDWORKS refused the A3 sheet.")
+                data.SetSheetScale("", 1.0, 1.0); put(data, "ImportDimensions", "", True); put(data, "ImportHatch", "", True)
+                took(sw.LoadFile4(str(a), "", data, err), DRAWING, "drawing"); save(b)
+            elif job == "dxf":
+                x = sw.OpenDoc6(str(a), DRAWING, SILENT | READ_ONLY | DETAILING, "", err, ref())      # detailing mode takes the views and dimensions stored in the drawing, so its part may be missing
+                if x is None: x = sw.OpenDoc6(str(a), DRAWING, SILENT | READ_ONLY, "", err, ref())
+                took(x, DRAWING, "drawing")
+                if err.value & NOT_FOUND: raise RuntimeError("The part of this drawing is missing and the drawing keeps no copy of its views. Save it as DXF or PDF where the part is.")
+                save(b)
+            else:
+                took(sw.LoadFile4(str(a), "", NONE, err) if step else sw.OpenDoc6(str(a), PART, SILENT | READ_ONLY, "", err, ref()), PART, "single part"); B = bodies()
+                if job == "part":
+                    m = late(late(doc.Extension).CustomPropertyManager(""))
+                    for k, v in (json.loads(Path(properties).read_text(encoding="utf-8")) if properties else {}).items(): m.Add3(str(k), TEXT, str(v), 1)
+                    save(b)
+                else:
+                    import numpy as np
+                    t = texts(); [q.HideBody(False) for q in B]; s = a.with_suffix(".stl"); [setting(*q) for q in MESH]; save(s)      # set now: SOLIDWORKS keeps the deviation in proportion to the size of the document in front
+                    raw = s.read_bytes(); v = np.frombuffer(raw, np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("c", "<u2")]), int.from_bytes(raw[80:84], "little"), 84)["v"].astype(float)
+                    np.savez_compressed(b, v=v, texts=json.dumps(t, ensure_ascii=False))
+        finally:
+            try:
+                if title: sw.CloseDoc(val(doc, "GetTitle"))
+                if front:
+                    try: sw.ActivateDoc3(front, False, NO_REBUILD, ref())
+                    except pywintypes.com_error: pass
+                restore()                                                   # after the user's document is in front again, for the same reason
+            finally:
+                doc = None
+                if not was_open: sw.ExitApp()
+        shutil.copyfile(b, out)
 
 
 if __name__ == "__main__":
-    try: main(*sys.argv[1:3])
+    sys.stderr.reconfigure(encoding="utf-8")
+    try: main(*sys.argv[1:5])
     except Exception as e: print(str(e).replace("\n", " "), file=sys.stderr); sys.exit(1)

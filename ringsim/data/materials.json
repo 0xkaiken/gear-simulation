@@ -92,6 +92,10 @@
   "Simsir2010": {
    "cite": "Simsir, Gur (2010), Strojniski vestnik 56(2), 93-103, Table 3. Steel C60, data of Gur and Tekkaya (2001)",
    "url": "https://www.sv-jme.eu/article/a-simulation-of-the-quenching-process-for-predicting-temperature-microstructure-and-residual-stresses/"
+  },
+  "EN10269": {
+   "cite": "EN 10269:2001, 42CrMo4 +QT, lowest proof strength at 20 to 500 C, as printed in Lucefin Group's technical card",
+   "url": "https://www.lucefin.com/wp-content/files_mf/0242crmo472.pdf"
   }
  },
  "materials": {
@@ -359,22 +363,40 @@
    "yield_factor_ferritic": {
     "value": {
      "T": [
-      0,
+      20,
+      50,
+      100,
+      150,
+      200,
+      250,
       300,
+      350,
+      400,
+      450,
+      500,
       600,
       900
      ],
      "v": [
       1.0,
-      0.75,
+      0.986,
+      0.962,
+      0.927,
+      0.877,
+      0.825,
+      0.77,
+      0.71,
+      0.651,
+      0.575,
+      0.514,
       0.318,
       0.068
      ]
     },
     "unit": "share of room-temperature value",
-    "source": "Li2025",
+    "source": "EN10269",
     "status": "unverified",
-    "note": "Bainite column, read from a damaged text copy of the table. C60 (Simsir2010): 1, 0.51, 0.31, 0.07. They differ only near 300 C."
+    "note": "Up to 500 C from the standard (lowest values for bars up to 60 mm, divided by 730 MPa at 20 C). The values at 600 and 900 C are for AISI 4140 bainite, read from a damaged text copy of a table (Li2025). Until 25 December 2026 that table was used at all temperatures (0.75 at 300 C)."
    },
    "yield_factor_martensite": {
     "value": {

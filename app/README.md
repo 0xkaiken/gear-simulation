@@ -18,7 +18,9 @@ Only the gear is heat treated: the tooth gap down to the tooth root. The steel b
 - `app/section.py`: the section along the gear, from the scan start to the scan end, with the hardened length.
 - `reports/`: saved reports. `drawings/`: drawings saved by SOLIDWORKS.
 - `app/drawing.py`: the dimensioned A3 drawing, made from the entered values, as PDF, DXF and SVG.
-- `app/solidworks.py`: has the SOLIDWORKS of this computer turn the DXF into an SLDDRW file. Without SOLIDWORKS the button stays off.
+- `app/solid.py`: the gear as a closed solid in a STEP file, as entered or with the calculated shape after hardening.
+- `app/loadgear.py`, `app/readgear.py`, `app/readdraw.py`: fill the design from a solid model (SLDPRT, STEP, STL) or from the text of a technical drawing (PDF, DXF, SLDDRW). Files are read on this computer only and are not kept.
+- `app/solidworks.py`: has the SOLIDWORKS of this computer write SLDDRW and SLDPRT and open SLDPRT, STEP and SLDDRW. Without SOLIDWORKS these buttons stay off.
 - `app/viewer_src/`: source of the 3D view. To rebuild: `npm install`, then `npm run build`.
 
 ## How the ranges are made
