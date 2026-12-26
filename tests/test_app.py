@@ -152,6 +152,15 @@ def test_part_from_solidworks(monkeypatch):
     assert got["teeth"] == 148 and any("150" in t for t in say) and not any(t.startswith("Module") for t in say) and any("42CrMo4" in t for t in say) and "Part Number: 7" in more
 
 
+def test_only_our_own_solidworks_is_closed(monkeypatch):
+    """In doubt SOLIDWORKS belongs to the user and stays open."""
+    import subprocess, solidworks as sw
+    says = lambda t, code=0: monkeypatch.setattr(sw.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, t, ""))
+    says('"SLDWORKS.exe","4312","Console","1","900,000 K"\n'); assert sw.running() == {4312} and not sw.ours(sw.running(), 4312) and sw.ours(sw.running(), 99)
+    says("INFO: No tasks are running which match the specified criteria.\n"); assert sw.running() == set() and sw.ours(sw.running(), 4312) and not sw.ours(sw.running(), 0)
+    says("", 1); assert sw.running() is None and not sw.ours(None, 4312)
+
+
 def test_plain_ring_is_no_gear():
     V = triangles(of_kind("C")); r = np.hypot(V[..., 0], V[..., 1]); low = r < 540; V[..., :2] = np.where(low[..., None], V[..., :2] * (450 / r)[..., None], V[..., :2])
     with pytest.raises(ValueError, match="No gear teeth"): readgear.read(V)

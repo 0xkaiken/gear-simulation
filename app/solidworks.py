@@ -2,7 +2,7 @@
 Run as: python solidworks.py JOB in out [properties.json]
   drawing  DXF to SLDDRW          part  STEP to SLDPRT, with the texts of properties.json as custom properties
   dxf      SLDDRW to DXF          solid SLDPRT or STEP to NPZ: v = triangles in mm (n, 3, 3), texts = properties as JSON"""
-import io, json, os, shutil, subprocess, sys, tempfile, time, uuid
+import csv, io, json, os, shutil, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 
 ENDS = dict(drawing=(".dxf", ".SLDDRW"), part=(".step", ".SLDPRT"), solid=(".SLDPRT", ".npz"), dxf=(".SLDDRW", ".dxf"))
@@ -43,6 +43,18 @@ DXF = [("Toggle", 8, False), ("Toggle", 21, True), ("Toggle", 453, False), ("Int
 KEEP = Path(tempfile.gettempdir()) / "ringsim-solidworks-settings.json"      # the user's settings while they are changed, in case this process is stopped
 
 
+def running():
+    """Process numbers of every SOLIDWORKS that runs now, or None if Windows does not say."""
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq SLDWORKS.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace")
+    if r.returncode or not r.stdout.strip(): return None
+    return {int(q[1]) for q in csv.reader(r.stdout.splitlines()) if len(q) > 1 and q[0].lower() == "sldworks.exe"}
+
+
+def ours(before, pid):
+    """True only if this SOLIDWORKS surely was started by this process. In doubt it is the user's and stays open."""
+    return before is not None and bool(pid) and pid not in before
+
+
 def main(job, src, out, properties=None, wait=180):
     """A SOLIDWORKS that is already open stays open, with its documents."""
     import pythoncom, pywintypes
@@ -62,8 +74,10 @@ def main(job, src, out, properties=None, wait=180):
         o = o._oleobj_; o.Invoke(o.GetIDsOfNames(name), 0, pythoncom.DISPATCH_PROPERTYPUT, 0, *a)
 
     pythoncom.CoInitialize()
-    try: sw, was_open = late(w32.GetActiveObject("SldWorks.Application")), True
-    except pywintypes.com_error: sw, was_open = late(w32.Dispatch("SldWorks.Application")), False
+    before = running()
+    try: sw = late(w32.GetActiveObject("SldWorks.Application"))
+    except pywintypes.com_error: sw = late(w32.Dispatch("SldWorks.Application"))      # joins a running SOLIDWORKS too, so only the process number tells whose it is
+    mine = ours(before, val(sw, "GetProcessID"))
     doc = title = front = None
 
     def setting(kind, n, v): getattr(sw, "SetUserPreference" + kind)(n, v)
@@ -104,7 +118,7 @@ def main(job, src, out, properties=None, wait=180):
         a = Path(d) / f"ringsim-{uuid.uuid4().hex[:10]}{src.suffix}"; b = a.with_suffix(ENDS[job][1]); shutil.copyfile(src, a); err = ref()      # a copy with a name of its own: a document of the user is never opened, saved or closed
         try:
             end = time.time() + wait
-            while not was_open and not val(sw, "StartupProcessCompleted"):
+            while not val(sw, "StartupProcessCompleted"):
                 if time.time() > end: raise RuntimeError("SOLIDWORKS did not finish starting. It may be showing a message.")
                 time.sleep(.5)
             f = sw.ActiveDoc; front = val(f, "GetTitle") if f else None; step = a.suffix.lower() in (".step", ".stp")
@@ -142,7 +156,9 @@ def main(job, src, out, properties=None, wait=180):
                 restore()                                                   # after the user's document is in front again, for the same reason
             finally:
                 doc = None
-                if not was_open: sw.ExitApp()
+                if mine:
+                    if val(sw, "GetDocumentCount"): sw.Visible = True       # somebody opened a file in it meanwhile: it is theirs now
+                    else: sw.ExitApp()
         shutil.copyfile(b, out)
 
 

@@ -59,4 +59,4 @@ def panel(c, S):
         q = dict(g, **{k: v for k, v in out.items() if v is not None})
         try: ring = gear.to_ring(q)
         except ValueError as e: st.error(f"These values don't make a gear. {e}"); return
-        c["ring"], c["gear"] = ring, q; S.loaded = f.name; S.v += 1; st.rerun()
+        c["ring"], c["gear"], c["title"] = ring, q, f.name.rsplit(".", 1)[0]; S.loaded = f.name; S.v += 1; st.rerun()

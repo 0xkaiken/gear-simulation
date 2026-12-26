@@ -56,6 +56,10 @@ def circle(r):
     """Radius of a round side. The corners of the triangles lie on the circle and their edges inside it, so the largest value near the middle one counts."""
     m = np.median(r); q = r[np.abs(r - m) < 1e-4 * abs(m) + .02] if np.isfinite(m) else [m]; return float(np.percentile(q, 99))
 
+def neat(v):
+    """Circles come from flat triangles and are a few thousandths off: take the tenth when it is that near."""
+    return round(v, 1) if abs(v - round(v, 1)) < .008 else round(v, 3)
+
 
 def read(V):
     """Values of the page's gear and a sentence on where each comes from: ({name: value or None}, {name: text}, [remarks])."""
@@ -103,13 +107,13 @@ def read(V):
     ends = [shoulder(slabs[:i][::-1]), shoulder(slabs[j + 1:])]; have = [q for q in ends if q[1] is not None]
     if len(have) == 1:
         th, rad = have[0]; got["shoulder"] = round(th, 3); why["shoulder"] = "Steel beside the teeth at one end"; past = sg * (rt - rad)
-        if past > 0: got["kind"] = "C" if internal else "A"; got["depth"] = round(past, 3); why["depth"] = f"The shoulder reaches diameter {2 * rad:.2f} mm"
-        else: got["kind"] = "C" if internal else "De"; got["depth"] = None if internal else round(sg * (rad - rr) * -1, 3); why["depth"] = "The shoulder ends below the tooth tips"
+        if past > 0: got["kind"] = "C" if internal else "A"; got["depth"] = neat(past); why["depth"] = f"The shoulder reaches diameter {2 * rad:.2f} mm"
+        else: got["kind"] = "C" if internal else "De"; got["depth"] = None if internal else neat(sg * (rad - rr) * -1); why["depth"] = "The shoulder ends below the tooth tips"
     else:
         got.update(kind="C" if internal else "A", shoulder=None, depth=None); why.update(shoulder="No shoulder beside the teeth" if not have else "Steel on both ends of the teeth", depth="No single shoulder"); say.append("The program calculates a gear with one shoulder beside the teeth. " + ("This part has none: enter the smallest one allowed, or the real one if it is missing in the model." if not have else "This part has one at each end: enter the one at the scan end."))
         if not internal and not have:
             beside = [s for s in (slabs[i - 1] if i else None, slabs[j + 1] if j < len(slabs) - 1 else None) if s]
-            if len(beside) == 1 and np.median(beside[0]["hi"]) < rr: s = beside[0]; v = circle(s["hi"]); got.update(kind="De", shoulder=round(s["b"] - s["a"], 3), depth=round(rr - v, 3)); why.update(shoulder="Body beside the toothed flange", depth=f"The body has diameter {2 * v:.2f} mm"); say.pop()
+            if len(beside) == 1 and np.median(beside[0]["hi"]) < rr: s = beside[0]; v = circle(s["hi"]); got.update(kind="De", shoulder=round(s["b"] - s["a"], 3), depth=neat(rr - v)); why.update(shoulder="Body beside the toothed flange", depth=f"The body has diameter {2 * v:.2f} mm"); say.pop()
     why["kind"] = "Teeth on the inside" if internal else "Teeth on the outside"; return {k: v if v is None or isinstance(v, (str, int)) else float(v) for k, v in got.items()}, why, say
 
 
