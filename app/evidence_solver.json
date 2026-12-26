@@ -620,6 +620,22 @@
   "note": "Our own step on top of the inherent-strain method of the sources. Before solver 0.6.0 every gap after the first was simply taken to behave like the second. On the example ring the new step lowers the change in the four mean diameters by 3 to 7 % and the flatness by 9 to 19 %, in both hardening orders. A direct five-pitch model shows the same direction: the second and third gap change these diameters 3 to 4 % and 3 to 6 % less (mesh 6 mm). All gaps share the mean effect. The warming of the whole ring is not included and must be measured."
  },
  {
+  "group": "Mesh and accuracy",
+  "what": "Shape of the teeth",
+  "formula": "involute flanks; tooth thickness on the reference circle = m (pi/2 + 2 x tan alpha) - thinning, x > 0 thicker on bore gears too",
+  "used_for": "Tooth gap that is heated, tooth thickness, measuring balls",
+  "code": "geometry.py: gap_half_angle; measure.py: ball",
+  "basis": "published",
+  "sources": [
+   {
+    "cite": "AGMA Nomenclature and Accuracy Committee, Interpretation RFI 25-01 on ANSI/AGMA 2002-D19: profile shift and tooth thickness of internal gears",
+    "url": "https://www.agma.org/?p=3074",
+    "checked": "full text"
+   }
+  ],
+  "note": "The source settles the sign of the profile shift for internal gears and says that the older AGMA 913-A98 has it the other way round. The thickness formula is the usual textbook one. Profile shift and thinning are 0 unless entered."
+ },
+ {
   "group": "Stress and distortion",
   "what": "Size changes not yet compared with measurements",
   "formula": "",

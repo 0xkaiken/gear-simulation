@@ -16,6 +16,8 @@ LABELS = {
     "face": (r"di[sş] geni[sş]li[gğ]i|di[sş]li geni[sş]li[gğ]i|face ?width|tooth width|zahnbreite|b", 4, 500),
     "pitch": (r"b[oö]l[uü]m (?:daire(?:si)? )?[cç]ap[iı]|reference (?:circle )?diameter|pitch (?:circle )?diameter|teilkreis(?:durchmesser)?", 30, 6000),
     "fillet": (r"di[sş] ?dib[iı] (?:rad[yi][uü]s[uü]|yar[iı][cç]ap[iı])|root (?:fillet )?radius|fu[sß]s?radius", .1, 40),
+    "shift": (r"profile ?shift(?:ing)? (?:coefficient|factor)|addendum modification (?:coefficient|factor)|profil kayd[iı]rma (?:fakt[oö]r[uü]|katsay[iı]s[iı])|profilverschiebungs(?:faktor|beiwert)", -1.5, 1.5),
+    "thin": (r"tooth thinning|di[sş] inceltme(?:si)?", 0, 8),
     "wall": (r"steel behind the (?:tooth )?root", 1, 1000), "shoulder": (r"shoulder at the scan (?:end|start), thickness", 1, 500), "depth": (r"shoulder above the tips", .5, 2000)}
 SHORT = {"m", "z", "b", "da", "df", "α", "alpha", "mn", "z1", "z2", "da1", "da2", "df1", "df2"}      # these need an = or : or their own table cell
 STEELS = {"42CrMo4": r"42 ?cr ?mo ?4|1\.7225|1\.7227|aisi 4140|sae 4140|\b4140\b", "50Mn": r"\b50 ?mn\b", "C45": r"\bc ?45\w?\b|1\.0503|1\.1191|\b1045\b"}
@@ -118,7 +120,7 @@ def read(data, ending):
     """(values, reasons, remarks, other sizes): like readgear.read, from a drawing."""
     T, pages, mm = (*pdf(data), True) if ending == ".pdf" else dxf(data)
     if not T: raise ValueError("This drawing holds no readable text. It is a scan or a picture, or its letters were turned into lines. Use the CAD file or a PDF saved from CAD.")
-    hits, steel, helix = find(T); got, why, say = {k: None for k in ("kind", "module", "teeth", "pressure_angle", "addendum", "dedendum", "fillet", "face", "wall", "shoulder", "depth")}, {}, []
+    hits, steel, helix = find(T); got, why, say = {k: None for k in ("kind", "module", "teeth", "pressure_angle", "addendum", "dedendum", "fillet", "profile_shift", "tooth_thinning", "face", "wall", "shoulder", "depth")}, {}, []
     if abs(helix) > .01: raise ValueError(f"The drawing gives a helix angle of {helix:g}°. This program calculates straight teeth only.")
     if not mm: say.append("The unit of this drawing is not mm. Check every length.")
     def one(k, label=None):
@@ -126,9 +128,10 @@ def read(data, ending):
         if len(v) == 1: src = hits[k][0]; return v[0], f"“{src[1]}”" + (f", page {src[2]}" if pages > 1 else "")
         if len(v) > 1: say.append(f"{label or k}: the drawing gives several values ({', '.join(f'{q:g}' for q in v)}). Choose the right one.")
         return None, "Several values in the drawing" if v else "Not found in the drawing"
-    names = dict(module="Module", teeth="Number of teeth", pressure_angle="Pressure angle", face="Face width", wall="Steel behind the root", shoulder="Shoulder thickness", depth="Shoulder height", tip="Tip diameter", root="Root diameter", pitch="Reference diameter", fillet="Root radius")
+    names = dict(module="Module", teeth="Number of teeth", pressure_angle="Pressure angle", face="Face width", wall="Steel behind the root", shoulder="Shoulder thickness", depth="Shoulder height", tip="Tip diameter", root="Root diameter", pitch="Reference diameter", fillet="Root radius", shift="Profile shift", thin="Tooth thinning")
     v = {k: one(k, names[k]) for k in LABELS}
     for k in ("module", "teeth", "pressure_angle", "face", "wall", "shoulder", "depth"): got[k], why[k] = v[k]
+    for k, q in (("profile_shift", "shift"), ("tooth_thinning", "thin")): got[k], why[k] = v[q]
     m, z = got["module"], got["teeth"]
     if m is None and z and v["pitch"][0]: got["module"] = m = round(v["pitch"][0] / z, 4); why["module"] = f"Reference diameter {v['pitch'][1]} divided by the number of teeth"
     if z: got["teeth"] = int(z)
@@ -139,7 +142,9 @@ def read(data, ending):
         if s:
             got["kind"] = "C" if s < 0 else "A"; why["kind"] = f"Tips {'inside' if s < 0 else 'outside'} the reference circle of {2 * rp:g} mm" + ("; check whether they stand on the body or on a flange" if s > 0 else "")
             for k, d, g in (("addendum", tip, s), ("dedendum", root, -s)):
-                h = g * (d / 2 - rp) / m if d else None; ok = h is not None and .5 < h < 1.7; got[k] = round(h, 3) if ok else None; why[k] = f"From {v['tip' if k == 'addendum' else 'root'][1]}" if ok else "The diameter does not fit module and teeth" if d else "Not found in the drawing"
+                h = g * (d / 2 - rp) / m if d else None; ok = h is not None and .35 < h < 2.05; got[k] = round(h, 3) if ok else None; why[k] = f"From {v['tip' if k == 'addendum' else 'root'][1]}" if ok else "The diameter does not fit module and teeth" if d else "Not found in the drawing"
+        if got["kind"] == "C" and got["profile_shift"]: say.append("Profile shift of an internal gear: this program counts a positive value as thicker teeth. Some gear programs use the opposite sign. Check it with the tooth thickness in the drawing.")
+        if got["profile_shift"] is None and got["addendum"] and got["dedendum"] and abs(got["addendum"] - 1) > .04 and abs(got["addendum"] + got["dedendum"] - 2.25) < .06: say.append(f"Tip and root diameter look like a profile shift of about {got['addendum'] - 1:+.2f} × module, but the drawing does not name one. Enter it if the gear has one.")
         if v["fillet"][0]: got["fillet"] = round(v["fillet"][0] / m, 3); why["fillet"] = v["fillet"][1]
     for k in got: why.setdefault(k, "Not found in the drawing")
     if len(steel) == 1: say.append(f"Steel in the drawing: {steel[0][1]}. Check that the Steel tab shows the same.")

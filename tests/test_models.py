@@ -1,8 +1,10 @@
 """Geometry, material data, transformation and source checks."""
+from dataclasses import replace
 import numpy as np
 import pytest
 from ringsim.fem import HeatFEM
 from ringsim.geometry import Ring, build_mesh, gap_half_angle, gap_profile
+from ringsim.measure import ball
 from ringsim.materials import MU0, STATUS, Material, names
 from ringsim.metallurgy import KM_ALPHA, N_DIFF, Kinetics, grain_size, grain_step, hardness
 from ringsim.process import Process
@@ -47,6 +49,37 @@ def test_only_hexahedra_with_good_shape(ring):
 def test_tooth_thickness_at_pitch_circle():
     for r in RINGS.values():
         assert np.isclose(2*gap_half_angle(r, r.r_pitch)*r.r_pitch, np.pi*r.module/2, rtol=1e-9)
+
+
+@pytest.mark.parametrize("loc", list(RINGS))
+def test_profile_shift_and_thinning(loc):
+    """Tooth thickness on the reference circle: m (pi/2 + 2 x tan a) less the thinning, for internal gears with the same sign
+    (ISO 21771, AGMA 2002-D19). Tip and root stay, and the measuring ball still touches the drawn flank."""
+    r0 = RINGS[loc]; m, al = r0.module, np.radians(r0.pressure_angle)
+    assert gap_half_angle(replace(r0, profile_shift=0.0, tooth_thinning=0.0), r0.r_pitch) == gap_half_angle(r0, r0.r_pitch)
+    for x, thin in ((0.0, 0.0), (0.3, 0.0), (-0.2, 0.0), (0.0, 0.5), (0.25, 0.4)):
+        r = replace(r0, profile_shift=x, tooth_thinning=thin); gap = 2*gap_half_angle(r, r.r_pitch)*r.r_pitch
+        assert np.isclose(np.pi*m - gap, m*(np.pi/2 + 2*x*np.tan(al)) - thin, rtol=1e-9) and (r.r_tip, r.r_root) == (r0.r_tip, r0.r_root)
+        px, py = gap_profile(r)[:2]; D, am, rc = ball(r)
+        assert abs(np.hypot(px, py - r.r_base/np.cos(am)).min() - D/2) < 2e-3*m and abs(rc - r.r_pitch - (-x if r.internal else x)*m) < 0.05*m
+        q = build_mesh(r, h=4.0).info["quality"]; print(loc, x, thin, D, q)
+        assert q["edge_ratio_worst"] < 6 and q["scaled_jacobian_worst"] > 0.2
+
+
+@pytest.mark.parametrize("loc", list(RINGS))
+def test_shifted_gears_with_their_own_tip_and_root(loc):
+    """Tip and root moved by the shift as well, as on a real gear: good cells, and the ball clears the root."""
+    r0 = RINGS[loc]; m, s = r0.module, -1 if r0.internal else 1
+    for x in (-0.6, -0.3, 0.3, 0.6, 1.0):
+        r = Ring(gear_location=loc, module=m, teeth=r0.teeth, addendum=1 + x, dedendum=1.25 - x, profile_shift=x, **{loc: 2*(r0.r_pitch + s*(1 + x)*m)})
+        q = build_mesh(r, h=3.0).info["quality"]; D, am, rc = ball(r); print(loc, x, D/m, q["edge_ratio_worst"], q["scaled_jacobian_worst"])
+        assert q["edge_ratio_worst"] < 6 and q["scaled_jacobian_worst"] > 0.2
+        assert s*(r.r_base/np.cos(am) - s*D/2 - r.r_root) > 0
+
+
+def test_impossible_teeth_are_refused():
+    for bad in (dict(profile_shift=3.0), dict(tooth_thinning=25.0), dict(module=8, teeth=120, C=944.0, profile_shift=0.8)):
+        with pytest.raises(ValueError, match="Profile shift"): Ring(**bad)
 
 
 def test_surface_area():

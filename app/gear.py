@@ -9,6 +9,8 @@ KINDS = {"C": "Internal gear", "A": "External gear on the body", "De": "External
 START = {"C": dict(module=14.0, teeth=68, face=54.0, wall=56.5, shoulder=10.0, depth=50.0), "A": dict(module=8.0, teeth=148, face=54.0, wall=32.0, shoulder=10.0, depth=30.0),
          "De": dict(module=8.0, teeth=148, face=10.0, wall=32.0, shoulder=54.0, depth=12.0)}
 # settings that the calculation needs but that do not change the hardened gear noticeably; kept at their standard value and off the page
+SHAPE = ("module", "teeth", "pressure_angle", "addendum", "dedendum", "fillet", "profile_shift", "tooth_thinning")
+ZERO = dict(profile_shift=0.0, tooth_thinning=0.0)      # not in designs made before solver 0.7.0
 HIDDEN = {"emissivity", "air_htc", "end_quench_time", "quench_length"}
 
 
@@ -19,7 +21,7 @@ def radii(module, teeth, internal, addendum=1.0, dedendum=1.25):
 
 def from_ring(q):
     """Page values of a stored ring."""
-    k = q["gear_location"]; tip, root = radii(q["module"], q["teeth"], k == "C", q["addendum"], q["dedendum"]); g = {n: q[n] for n in ("module", "teeth", "pressure_angle", "addendum", "dedendum", "fillet")}; wall = abs(q["DL"] / 2 - root)
+    q = ZERO | q; k = q["gear_location"]; tip, root = radii(q["module"], q["teeth"], k == "C", q["addendum"], q["dedendum"]); g = {n: q[n] for n in SHAPE}; wall = abs(q["DL"] / 2 - root)
     if k == "C": g.update(face=q["Hi"] - q["flange"], shoulder=q["flange"], depth=tip - q["Di"] / 2)
     elif k == "A": g.update(face=q["He"] - q["flange"], shoulder=q["flange"], depth=q["De"] / 2 - tip)
     else: g.update(face=q["flange"], shoulder=q["He"] - q["flange"], depth=root - q["A"] / 2)
@@ -28,7 +30,7 @@ def from_ring(q):
 
 def to_ring(g):
     """Solver dimensions; raises ValueError with a sentence for the page when the gear can't exist."""
-    k = g["kind"]; m, z = g["module"], g["teeth"]; tip, root = radii(m, z, k == "C", g["addendum"], g["dedendum"]); sh, fa = g["shoulder"], g["face"]; q = {n: g[n] for n in ("module", "teeth", "pressure_angle", "addendum", "dedendum", "fillet")}
+    g = ZERO | g; k = g["kind"]; m, z = g["module"], g["teeth"]; tip, root = radii(m, z, k == "C", g["addendum"], g["dedendum"]); sh, fa = g["shoulder"], g["face"]; q = {n: g[n] for n in SHAPE}
     if k == "C":
         DL = 2 * (root + g["wall"]); Di = 2 * (tip - g["depth"])
         if Di <= 10: raise ValueError("The shoulder reaches past the centre. Make it lower.")
@@ -53,7 +55,7 @@ def rows(q):
     """(name, value, unit) of the gear for the report and for comparisons."""
     g = from_ring(q); tip, root = radii(g["module"], g["teeth"], g["kind"] == "C", g["addendum"], g["dedendum"]); L = LABELS[g["kind"]]
     return [("Gear", KINDS[g["kind"]], ""), ("Module", g["module"], "mm"), ("Number of teeth", g["teeth"], ""), ("Tooth tip diameter", 2 * tip, "mm"), ("Tooth root diameter", 2 * root, "mm"), ("Face width", g["face"], "mm"), ("Pressure angle", g["pressure_angle"], "°"),
-            ("Tooth head height", g["addendum"], "× module"), ("Tooth foot height", g["dedendum"], "× module"), ("Root radius", g["fillet"], "× module"), ("Steel behind the tooth root", g["wall"], "mm"), (L[0], g["shoulder"], "mm"), (L[1], g["depth"], "mm")]
+            ("Tooth head height", g["addendum"], "× module"), ("Tooth foot height", g["dedendum"], "× module"), ("Root radius", g["fillet"], "× module"), ("Profile shift", g["profile_shift"], "× module"), ("Tooth thinning", g["tooth_thinning"], "mm"), ("Steel behind the tooth root", g["wall"], "mm"), (L[0], g["shoulder"], "mm"), (L[1], g["depth"], "mm")]
 
 
 LABELS = {"C": ("Shoulder at the scan end, thickness", "Shoulder at the scan end, height above the tips"), "A": ("Shoulder at the scan start, thickness", "Shoulder at the scan start, height above the tips"), "De": ("Body beside the gear, width", "Step from the tooth root to the body")}

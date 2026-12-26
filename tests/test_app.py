@@ -145,6 +145,24 @@ def test_gear_is_read_from_a_solid_model(k):
     assert all(why[n] for n in got)
 
 
+@pytest.mark.parametrize("k", GEARS)
+@pytest.mark.parametrize("x, thin, head, foot", [(.5, 0, 1.5, .75), (.3, .2, 1.3, .95), (-.3, 0, .7, 1.55), (0, .3, 1, 1.25), (.5, .25, 1.4, .75)])
+def test_shifted_gear_keeps_its_tooth_thickness(k, x, thin, head, foot):
+    """The thickness that the page takes over is the one of the model, also where the split into shift and thinning is not known."""
+    from ringsim.geometry import gap_half_angle
+    g = gear.from_ring(of_kind(k).as_dict()) | dict(addendum=head, dedendum=foot, fillet=.25, profile_shift=float(x), tooth_thinning=float(thin)); r = Ring(**gear.to_ring(g)); got, why, _ = readgear.read(triangles(r)); q = Ring(**gear.to_ring(g | {n: v for n, v in got.items() if v is not None}))
+    assert abs(got["addendum"] - head) < .01 and abs(got["dedendum"] - foot) < .01 and abs(gap_half_angle(q, q.r_pitch) - gap_half_angle(r, r.r_pitch)) * 2 * r.r_pitch < .02 and abs(got["fillet"] - g["fillet"]) < .03
+    if head - 1 == pytest.approx(1.25 - foot): assert abs(got["profile_shift"] - x) < .01 and abs(got["tooth_thinning"] - thin) < .03
+    assert closed(solid.as_entered(r, "x"))
+
+
+def test_shift_goes_through_the_drawing_and_old_designs():
+    g = gear.from_ring(of_kind("C").as_dict()) | dict(addendum=1.3, dedendum=.95, profile_shift=.3, tooth_thinning=.2); q = gear.to_ring(g); S = drawing.draw(q, "x")
+    for k in ("pdf", "dxf"): got = readdraw.read(drawing.save(S, k), "." + k)[0]; assert (got["profile_shift"], got["tooth_thinning"]) == (.3, .2), k
+    old = {n: v for n, v in of_kind("C").as_dict().items() if n not in gear.ZERO}; assert gear.to_ring(gear.from_ring(old)) == gear.to_ring(gear.from_ring(of_kind("C").as_dict()))
+    got, _, say, _ = readdraw.read(sheet([("Modül", "m", "14"), ("Diş sayısı", "z", "68"), ("Profil kaydırma faktörü", "x", "+0,3"), ("Diş Üstü Çapı", "da", "915,6"), ("Diş Dibi Çapı", "df", "978,6")]), ".dxf"); assert got["profile_shift"] == .3 and got["addendum"] == 1.3 and any("opposite sign" in t for t in say)
+
+
 def test_part_from_solidworks(monkeypatch):
     """Texts in the part are compared with its shape; a shifted profile is reported and not hidden."""
     import loadgear

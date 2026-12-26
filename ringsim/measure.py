@@ -65,12 +65,14 @@ def roundness(gm, U, i, w):
 
 
 def ball(ring):
-    """Measuring ball that touches both flanks of a tooth gap at the pitch circle, rounded to 0.1 mm.
+    """Measuring ball that touches both flanks of a tooth gap at the pitch circle (with profile shift: x modules
+    further out on an outer gear, further in on a bore gear, so about mid tooth), rounded to 0.1 mm.
     Returns diameter, pressure angle through the ball centre and contact radius (mm)."""
     s = -1 if ring.internal else 1; a = np.radians(ring.pressure_angle); rb = ring.r_base; inv = lambda q: np.tan(q) - q
-    centre = lambda D: brentq(lambda q: inv(q) - inv(a) - s * (D / (2 * rb) - np.pi / (2 * ring.teeth)), 1e-6, 1.4)
-    top = 2.6 * ring.module if s > 0 else min(2.6 * ring.module, 1.998 * rb * (inv(a) + np.pi / (2 * ring.teeth)))
-    D = round(brentq(lambda D: rb * np.tan(centre(D)) - s * D / 2 - rb * np.tan(a), 0.8 * ring.module, top), 1)
+    ac = np.arccos(min(rb / (ring.r_pitch + s * ring.profile_shift * ring.module), 1.0)) if ring.profile_shift else a
+    centre = lambda D: brentq(lambda q: inv(q) - inv(a) - s * (D / (2 * rb) - ring.gap_half_pitch), 1e-6, 1.4)
+    top = 2.6 * ring.module if s > 0 else min(2.6 * ring.module, 1.998 * rb * (inv(a) + ring.gap_half_pitch))
+    D = round(brentq(lambda D: rb * np.tan(centre(D)) - s * D / 2 - rb * np.tan(ac), 0.8 * ring.module, top), 1)
     am = centre(D); return D, am, float(np.hypot(rb, rb * np.tan(am) - s * D / 2))
 
 

@@ -86,13 +86,14 @@ def read(V):
         for al in ANGLES:
             for mod in MODULES:
                 rp = mod * z / 2; miss = abs(rp * np.cos(np.radians(al)) / best[1] - 1); ha, hf = -sg * (rt - rp) / mod, sg * (rr - rp) / mod
-                if miss < .004 and .4 < ha < 1.7 and .6 < hf < 1.8: fit.append((5 * miss + .02 * abs(ha - 1) + .02 * abs(hf - 1.25) + (0 if al == 20 else .004), mod, al, ha, hf))
+                if miss < .004 and .35 < ha < 2.05 and .2 < hf < 1.95: fit.append((5 * miss + .02 * abs(ha - 1) + .02 * abs(hf - 1.25) + (0 if al == 20 else .004), mod, al, ha, hf))
     if fit:
         _, mod, al, ha, hf = min(fit); rp = mod * z / 2; got.update(module=float(mod), pressure_angle=al, addendum=round(ha, 3), dedendum=round(hf, 3)); why.update(module=f"Involute fitted to the flank within {best[0]:.3f} mm, next standard module (ISO 54)", pressure_angle="From the same involute", addendum=f"From the tip diameter {2 * rt:.2f} mm", dedendum=f"From the root diameter {2 * rr:.2f} mm")
         half = float(best[2] - sg * inv(np.arccos(best[1] / rp))); d = 2 * rp * half - np.pi * mod / 2
-        if abs(d) > .03 * mod: say.append(f"The gap at the reference circle is {2 * rp * half:.2f} mm wide, {abs(d):.2f} mm {'more' if d > 0 else 'less'} than half a pitch. The program calculates with half a pitch, so this is not taken over. It comes from tooth thinning or from a profile shift of about {sg * d / (2 * mod * np.tan(np.radians(al))):+.2f} × module.")
-        rho = fillet(internal, mod, z, al, ha, hf, phase, r); got["fillet"] = rho[0]; why["fillet"] = f"Fits the measured root within {rho[1]:.2f} mm" if rho[0] else "The root of the model has another shape"
-    else: say.append("The flanks do not follow a standard involute. Module and pressure angle must be entered by hand."); why.update({k: "Not read from the flanks" for k in ("module", "pressure_angle", "addendum", "dedendum", "fillet")}); got.update({k: None for k in ("module", "pressure_angle", "addendum", "dedendum", "fillet")})
+        x, thin, t = split(-d, mod, al, ha, hf); wide = f"Tooth thickness on the reference circle {np.pi * mod / 2 - d:.2f} mm, {abs(d):.2f} mm {'less' if d > 0 else 'more'} than half a pitch"; got.update(profile_shift=x, tooth_thinning=thin); why.update(profile_shift=wide if x or thin else "The teeth are as thick as the gaps", tooth_thinning=t)
+        if x and thin: say.append(f"The teeth are {abs(d):.2f} mm {'thinner' if d > 0 else 'thicker'} than half a pitch. The program divided this into a profile shift of {x:+.3f} × module, read from the tip and root diameters, and a thinning of {thin:.2f} mm. The thickness is measured; the division is an estimate. Compare it with the data of your gear program.")
+        rho = fillet(internal, mod, z, al, ha, hf, phase, r, -d / (2 * mod * np.tan(np.radians(al)))); got["fillet"] = rho[0]; why["fillet"] = f"Fits the measured root within {rho[1]:.2f} mm" if rho[0] else "The root of the model has another shape"
+    else: say.append("The flanks do not follow a standard involute. Module and pressure angle must be entered by hand."); why.update({k: "Not read from the flanks" for k in FLANK}); got.update({k: None for k in FLANK})
     got["face"] = round(face, 3); why["face"] = "Length of the teeth along the axis"; back = g["hi"] if internal else g["lo"]; back = back[np.isfinite(back) & (back > 0)]; bk = circle(back); wall = sg * (bk - rr); got["wall"] = round(wall, 3) if wall > 0 else None; why["wall"] = f"From the root to the {'outer' if internal else 'inner'} side, diameter {2 * bk:.2f} mm"
     thin = min((sg * (circle(s["hi" if internal else "lo"]) - rr) for s in slabs[i:j + 1]), default=wall)
     if wall - thin > .5: say.append(f"The steel behind the teeth is not equally thick. The thickness in the main cut is used; the thinnest is {thin:.1f} mm.")
@@ -117,13 +118,29 @@ def read(V):
     why["kind"] = "Teeth on the inside" if internal else "Teeth on the outside"; return {k: v if v is None or isinstance(v, (str, int)) else float(v) for k, v in got.items()}, why, say
 
 
-def fillet(internal, mod, z, al, ha, hf, phase, r):
+FLANK = ("module", "pressure_angle", "addendum", "dedendum", "fillet", "profile_shift", "tooth_thinning")
+
+
+def split(more, mod, al, ha, hf):
+    """Profile shift, thinning and a sentence, from the thickness beyond half a pitch (mm). Only their sum can be measured; tip and root of a
+    standard tooth (1 and 1.25 modules, ISO 53) tell how much of it is profile shift."""
+    k = 2 * mod * np.tan(np.radians(al)); a, b = ha - 1, 1.25 - hf
+    if abs(more) < .004 * mod: return 0.0, 0.0, "None measured"
+    if abs(a - b) < .03 or abs(b) < .01: x = b
+    elif abs(a) < .01: x = a
+    else: x = more / k                                                    # tip and root say nothing: the whole difference as a shift
+    thin = k * x - more
+    if abs(thin) < .004 * mod or not 0 < thin <= .2 * mod: return round(float(more / k), 3), 0.0, "All of the difference fits a profile shift"
+    return round(float(x), 3) if abs(x) >= .01 else 0.0, round(float(thin if abs(x) >= .01 else -more), 3), "The part of the thickness that the profile shift does not explain"
+
+
+def fillet(internal, mod, z, al, ha, hf, phase, r, shift=0.0):
     """Root radius (x module) whose outline fits the measured root best, and the misfit in mm; None when none fits."""
     from ringsim.geometry import Ring, gap_profile
     rp = mod * z / 2; s = -1 if internal else 1; tip = rp + s * ha * mod; X = np.c_[r * np.sin(np.abs(phase)), r * np.cos(phase)]; low = np.abs(r - (rp - s * hf * mod)) < .45 * (ha + hf) * mod; X = X[low]; best = (None, 1e9)
     from scipy.spatial import cKDTree
     for f in np.arange(.10, .61, .01):
-        try: x, y, *_, rho = gap_profile(Ring(gear_location="C" if internal else "A", C=2 * tip if internal else 1, A=2 * tip, module=mod, teeth=z, pressure_angle=al, addendum=ha, dedendum=hf, fillet=float(f)), 400)
+        try: x, y, *_, rho = gap_profile(Ring(gear_location="C" if internal else "A", C=2 * tip if internal else 1, A=2 * tip, module=mod, teeth=z, pressure_angle=al, addendum=ha, dedendum=hf, fillet=float(f), profile_shift=shift), 400)
         except Exception: continue
         e = float(np.sqrt((cKDTree(np.c_[x, y]).query(X)[0] ** 2).mean()))
         if e < best[1] - 1e-4: best = (round(float(rho / mod), 3), e)

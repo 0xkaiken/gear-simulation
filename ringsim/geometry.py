@@ -33,6 +33,8 @@ class Ring:
     addendum: float = 1.0        # x module
     dedendum: float = 1.25       # x module
     fillet: float = 0.38         # x module, reduced if the gap is too narrow
+    profile_shift: float = 0.0   # x, positive = thicker teeth, internal gears too; tip and root stay as given above
+    tooth_thinning: float = 0.0  # mm taken off the tooth thickness on the reference circle (arc), for backlash
 
     def __post_init__(self):
         if self.gear_location not in LOCATIONS:
@@ -42,6 +44,15 @@ class Ring:
             raise ValueError(
                 f"Tip diameter from module and teeth is {2*self.r_tip:.1f} mm but "
                 f"{self.gear_location} is {want:.1f} mm. Change module, teeth or diameter.")
+        gap = 2 * gap_half_angle(self, np.array([self.r_tip, self.r_root])); tooth = 2 * np.pi / self.teeth - gap
+        if gap[1] <= 0 or tooth[0] <= 0:
+            raise ValueError(f"Profile shift {self.profile_shift:g} and tooth thinning {self.tooth_thinning:g} mm leave no "
+                             f"{'tooth gap at the root' if gap[1] <= 0 else 'tooth at the tip'}. Check their size and sign.")
+        if self.profile_shift or self.tooth_thinning:
+            try: gap_profile(self)
+            except ValueError:
+                raise ValueError(f"Profile shift {self.profile_shift:g} and tooth thinning {self.tooth_thinning:g} mm leave no room for "
+                                 "a rounded root. Check their size and sign, and set addendum and dedendum from the real tip and root.") from None
 
     @property
     def internal(self): return self.gear_location == "C"
@@ -57,6 +68,14 @@ class Ring:
         return self.r_pitch - s * self.dedendum * self.module
     @property
     def r_base(self): return self.r_pitch * np.cos(np.radians(self.pressure_angle))
+    @property
+    def thicker(self):
+        """Half angle by which a tooth is wider than on a gear without profile shift and thinning."""
+        return (2 * self.profile_shift * np.tan(np.radians(self.pressure_angle)) - self.tooth_thinning / self.module) / self.teeth
+    @property
+    def gap_half_pitch(self):
+        """Half angle of the tooth gap on the reference circle."""
+        return np.pi / (2 * self.teeth) - self.thicker
     @property
     def height(self): return self.Hi if self.internal else self.He
     @property
@@ -81,7 +100,7 @@ def gap_half_angle(ring, r):
     a0 = np.radians(ring.pressure_angle)
     ar = np.arccos(np.clip(ring.r_base / np.maximum(r, ring.r_base), -1, 1))
     half = np.pi / (2 * ring.teeth) + _inv(a0) - _inv(ar)   # external-tooth shape
-    return half if ring.internal else np.pi / ring.teeth - half
+    return (half if ring.internal else np.pi / ring.teeth - half) - ring.thicker
 
 
 def gap_profile(ring, n=1500):

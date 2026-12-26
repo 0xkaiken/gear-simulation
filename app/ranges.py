@@ -14,7 +14,8 @@ from pathlib import Path
 from ringsim import __version__
 
 REF = json.loads((Path(__file__).parent / "reference.json").read_text(encoding="utf-8"))
-CHECKED = REF["solver"] == __version__                    # False until the mesh series has been repeated with this solver
+SAME = {"0.6.0", "0.7.0"}                               # solvers that give the same mesh and the same numbers on the reference ring
+CHECKED = REF["solver"] == __version__ or {REF["solver"], __version__} <= SAME                    # False until the mesh series has been repeated with this solver
 NOTE = "" if CHECKED else f" The mesh error of solver {__version__} is still being checked; the value used here was measured with version {REF['solver']}."
 
 

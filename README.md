@@ -74,6 +74,9 @@ Pitch deviations and surface temperature can be written down but are not used in
 ## What the model does
 
 - One full tooth pitch, from the middle of the heated gap to the middle of the next one, over the ring height.
+- The flanks are involutes. `profile_shift` (x, positive = thicker teeth, on bore gears too) and `tooth_thinning` (mm of arc on the
+  reference circle) change the tooth thickness; both are 0 by default. They do not move tip and root: set `addendum` and `dedendum`
+  from the real tip and root diameters. Some gear programs use the opposite sign of x for bore gears, so check the tooth thickness.
 - Heat is placed in the steel by a skin-depth formula that depends on temperature and field strength. It is not a full
   electromagnetic coil calculation: coil shape enters through root and flank weights, coverage and coil length.
 - `control: "temperature"` finds the power that holds the target peak temperature. `control: "power"` uses `coil_power`.
@@ -92,7 +95,7 @@ Pitch deviations and surface temperature can be written down but are not used in
   ring is released and measured. Diameters are the mean of opposite points; flatness is peak to valley after levelling.
 - Roundness is given next to ovality: peak to valley on the radius from the least squares circle (ISO 12181-1), unfiltered, largest
   over the height. For a pure oval it is half the ovality. Tooth thickness is given twice: at the pitch circle, and as an inspector
-  finds it from the dimension between (bore gear) or over (outer gear) two balls that touch the flanks at the pitch circle. The
+  finds it from the dimension between (bore gear) or over (outer gear) two balls that touch the flanks at the pitch circle (with profile shift x: x modules further towards the tip). The
   second also contains the change in diameter, so the two differ on purpose.
 - `earlier_gaps` (on by default since 0.6.0) repeats the two gaps with the mean elastic stress that all gaps hardened
   before leave in the ring, before a pitch's first gap and before its second. A first pass with a third of the stress steps supplies it. Set it to false for the older, simpler way.

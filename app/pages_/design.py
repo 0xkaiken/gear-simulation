@@ -25,6 +25,8 @@ MEAN = dict(
     module="Tooth size: reference diameter divided by the number of teeth. Larger means bigger teeth, which take longer to heat.",
     teeth="Together with the module this sets the gear's diameter.",
     face="Length of the teeth, which the coil scans.",
+    profile_shift="Also called x or addendum modification. Positive means thicker teeth. Some gear programs use the opposite sign for internal gears. It changes only the thickness: set head and foot height from the real tip and root diameters.",
+    tooth_thinning="Steel taken off the tooth thickness for backlash, measured along the reference circle. 0 means none.",
     pressure_angle="Slope of the tooth flanks. 20° is the usual value.",
     addendum="Height from the reference circle to the tip.", dedendum="Depth from the reference circle to the root.",
     fillet="Rounding at the bottom of the gap. Reduced by itself where the gap is too narrow.",
@@ -93,14 +95,14 @@ with st.expander("Load a gear from a CAD file or a technical drawing", icon=":ma
 left, right = st.columns([5, 7], gap="large")
 problem = None
 with left:
-    tabs = st.tabs(["Gear", "Heating", "Quench", "Steel", "Distortion", "Calculation"]); g = c["gear"]
+    tabs = st.tabs(["Gear", "Heating", "Quench", "Steel", "Distortion", "Calculation"]); g = c["gear"]; [g.setdefault(k, v) for k, v in gear.ZERO.items()]
     with tabs[0]:
         def moved(): k = S[f"kind.{S.v}"]; g.update(gear.START[k], kind=k); S.v += 1
         st.selectbox("Gear", list(gear.KINDS), list(gear.KINDS).index(g["kind"]), format_func=gear.KINDS.get, key=f"kind.{S.v}", on_change=moved, help="Changing the type also sets matching starting values.")
         grid([lambda: num("gear", "module", "Module", "mm", 1, 40, 1.0), lambda: num("gear", "teeth", "Number of teeth", "", 12, 400), lambda: num("gear", "face", "Face width", "mm", 4, 500, 1.0)])
         tip, root = gear.radii(g["module"], g["teeth"], g["kind"] == "C", g["addendum"], g["dedendum"]); st.caption(f"Tooth tip diameter {2 * tip:.1f} mm, tooth root diameter {2 * root:.1f} mm, from module and teeth.")
         with st.expander("Tooth shape"):
-            grid([lambda: num("gear", "pressure_angle", "Pressure angle", "°", 14, 30, .5), lambda: num("gear", "addendum", "Tooth head height", "× module", .5, 1.6, .05), lambda: num("gear", "dedendum", "Tooth foot height", "× module", .7, 1.8, .05), lambda: num("gear", "fillet", "Root radius", "× module", .1, .5, .01)])
+            grid([lambda: num("gear", "pressure_angle", "Pressure angle", "°", 14, 30, .5), lambda: num("gear", "addendum", "Tooth head height", "× module", .4, 2.0, .05), lambda: num("gear", "dedendum", "Tooth foot height", "× module", .25, 1.9, .05), lambda: num("gear", "fillet", "Root radius", "× module", .1, .5, .01), lambda: num("gear", "profile_shift", "Profile shift", "× module", -.6, 1.0, .05), lambda: num("gear", "tooth_thinning", "Tooth thinning", "mm", 0, round(.2 * g["module"], 2), .05)])
         st.markdown("**Steel around the gear, not heat treated**"); L = gear.LABELS[g["kind"]]
         grid([lambda: num("gear", "wall", "Thickness behind the tooth root", "mm", 5, 1000, 1.0), lambda: num("gear", "shoulder", L[0], "mm", 2, 500, 1.0, means="Untreated steel beside the teeth. It holds them while they cool." if g["kind"] == "De" else "Untreated steel at the end of the teeth. The coil can't pass it, so the teeth stay softer there."), lambda: num("gear", "depth", L[1], "mm", 1, 500, 1.0, means="Untreated steel. A higher one is stiffer and changes how the gear distorts.")])
     P = c["process"]

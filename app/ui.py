@@ -69,7 +69,7 @@ def show_solid(ring, title, key, run=None):
     def step(): return solid.as_entered(ring, name, note) if shape == "entered" else solid.after_hardening(run, name, note, scale)
     mark = hashlib.sha256(json.dumps([ring.as_dict(), name, note, run["id"] if run else "", run["res"].get("finished") if run else 0], default=str).encode()).hexdigest(); c = st.columns(4)
     c[0].download_button("STEP", lambda: step(), f"{name}.step", key=key + "step", width="stretch", icon=":material/download:", on_click="ignore", help="Solid model that every CAD program opens")
-    by_solidworks(c[1], mark, key, "SLDPRT", name, lambda: solidworks.convert(step(), "part", {"Design": title, "Shape": note, "Module": f"{ring.module:g}", "Number of teeth": ring.teeth, "Pressure angle": f"{ring.pressure_angle:g}"}), "The STEP file opens in SOLIDWORKS as well.")
+    by_solidworks(c[1], mark, key, "SLDPRT", name, lambda: solidworks.convert(step(), "part", {"Design": title, "Shape": note, "Module": f"{ring.module:g}", "Number of teeth": ring.teeth, "Pressure angle": f"{ring.pressure_angle:g}"} | ({"Profile shift coefficient": f"{ring.profile_shift:g}"} if ring.profile_shift else {}) | ({"Tooth thinning": f"{ring.tooth_thinning:g}"} if ring.tooth_thinning else {})), "The STEP file opens in SOLIDWORKS as well.")
     st.caption(note + "." + (" The solid holds the size and form of every tooth as calculated; the steel's own machining errors are not in it." if shape == "hardened" else "") + ("" if solidworks.installed() else " Only SOLIDWORKS can write an SLDPRT file, and it was not found on this computer. The STEP file opens in it elsewhere."))
 
 

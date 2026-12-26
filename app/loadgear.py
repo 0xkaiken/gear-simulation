@@ -4,9 +4,9 @@ from pathlib import Path
 import streamlit as st
 import gear, readdraw, readgear, solidworks
 
-NAMES = dict(kind=("Gear", ""), module=("Module", "mm"), teeth=("Number of teeth", ""), pressure_angle=("Pressure angle", "°"), addendum=("Tooth head height", "× module"), dedendum=("Tooth foot height", "× module"), fillet=("Root radius", "× module"),
+NAMES = dict(kind=("Gear", ""), module=("Module", "mm"), teeth=("Number of teeth", ""), pressure_angle=("Pressure angle", "°"), addendum=("Tooth head height", "× module"), dedendum=("Tooth foot height", "× module"), fillet=("Root radius", "× module"), profile_shift=("Profile shift", "× module"), tooth_thinning=("Tooth thinning", "mm"),
              face=("Face width", "mm"), wall=("Thickness behind the tooth root", "mm"), shoulder=("Shoulder, thickness", "mm"), depth=("Shoulder, height", "mm"))
-LIMITS = dict(module=(1, 40), teeth=(12, 400), pressure_angle=(14, 30), addendum=(.5, 1.6), dedendum=(.7, 1.8), fillet=(.1, .5), face=(4, 500), wall=(5, 1000), shoulder=(2, 500), depth=(1, 500))      # the same as in the fields of the page
+LIMITS = dict(module=(1, 40), teeth=(12, 400), pressure_angle=(14, 30), addendum=(.4, 2.0), dedendum=(.25, 1.9), fillet=(.1, .5), profile_shift=(-.6, 1), tooth_thinning=(0, 8), face=(4, 500), wall=(5, 1000), shoulder=(2, 500), depth=(1, 500))      # the same as in the fields of the page
 MUST = ("kind", "module", "teeth", "face")
 MODELS, DRAWINGS = (".sldprt", ".step", ".stp", ".stl"), (".pdf", ".dxf", ".slddrw")
 
@@ -47,16 +47,17 @@ def panel(c, S):
             with col:
                 if k == "kind": L = list(gear.KINDS); out[k] = st.selectbox(t, L, L.index(v) if v else None, format_func=gear.KINDS.get, placeholder="Choose", key=key)
                 elif k == "teeth": out[k] = st.number_input(t, 12, 400, None if v is None or not 12 <= v <= 400 else int(v), 1, key=key, placeholder="Not read")
-                else: out[k] = st.number_input(f"{t} ({u})", value=None if v is None else float(v), step=.01 if u == "× module" else 1.0, format="%.4g" if v is None or abs(v) < 1000 else "%.1f", key=key, placeholder="Not read")
-                st.caption(why.get(k, "Not found") + ("" if v is not None or k in MUST else f". Now {g[k]:g}"))
+                else: out[k] = st.number_input(f"{t} ({u})", value=None if v is None else float(v), step=.01 if u == "× module" or k == "tooth_thinning" else 1.0, format="%.4g" if v is None or abs(v) < 1000 else "%.1f", key=key, placeholder="Not read")
+                st.caption(why.get(k, "Not found") + ("" if v is not None or k in MUST else f". Now {g.get(k, 0):g}"))
     if more:
         with st.popover(f"Other sizes in the drawing ({len(more)})" if end in DRAWINGS else f"Texts stored in the part ({len(more)})"): st.caption("Their meaning is not written beside them, so they were not used." if end in DRAWINGS else "For information."); st.write(", ".join(more) if end in DRAWINGS else "  \n".join(more))
     empty = [NAMES[k][0].lower() for k in MUST if out[k] is None]
     if empty: st.info(f"Still needed: {', '.join(empty)}.")
+    if out["module"] and (out["tooth_thinning"] or 0) > .2 * out["module"]: st.info(f"Tooth thinning can be at most {.2 * out['module']:g} mm at this module."); empty.append("")
     wide = [f"{NAMES[k][0]} {out[k]:g} (allowed {a:g} to {b:g})" for k, (a, b) in LIMITS.items() if out[k] is not None and not a <= out[k] <= b]
     if wide: st.info(f"Outside what the program can calculate: {', '.join(wide)}. Change or empty these fields.")
     if st.button("Use these values", type="primary", disabled=bool(empty or wide)):
-        q = dict(g, **{k: v for k, v in out.items() if v is not None})
+        q = dict(g, **gear.ZERO | {k: v for k, v in out.items() if v is not None})
         try: ring = gear.to_ring(q)
         except ValueError as e: st.error(f"These values don't make a gear. {e}"); return
         c["ring"], c["gear"], c["title"] = ring, q, f.name.rsplit(".", 1)[0]; S.loaded = f.name; S.v += 1; st.rerun()
