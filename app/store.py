@@ -3,8 +3,8 @@ import hashlib, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 
-APP = Path(__file__).resolve().parent; ROOT = APP.parent; RUNS = ROOT / "runs"; PRESETS = ROOT / "presets"; RINGS = ROOT / "rings"; DATA = APP / "viewer" / "data"
-for d in (RUNS, PRESETS, DATA): d.mkdir(parents=True, exist_ok=True)
+APP = Path(__file__).resolve().parent; ROOT = APP.parent; RUNS = ROOT / "runs"; PRESETS = ROOT / "presets"; RINGS = ROOT / "rings"; REPORTS = ROOT / "reports"; DRAWINGS = ROOT / "drawings"; DATA = APP / "viewer" / "data"
+for d in (RUNS, PRESETS, REPORTS, DATA): d.mkdir(parents=True, exist_ok=True)
 BEAT = 40                                     # s without a sign of life before a run counts as stopped
 
 
@@ -76,12 +76,41 @@ def add_picture(n, png, caption, key):
     if not p.exists(): p.write_bytes(base64.b64decode(png.split(",", 1)[1])); p.with_suffix(".json").write_text(json.dumps(dict(caption=caption)), encoding="utf-8")
 
 
+# --- saved reports: one PDF, one Excel file and a note about them each, kept until deleted, even without the run ---------
+def save_report(n, info=None, margin=1.0):
+    """Write the report of a run into the folder reports; returns its id."""
+    import report
+    run = load(n); t = time.localtime(); k = base = f"{time.strftime('%Y-%m-%d_%H%M', t)}_{slug(run['case']['title'])}"; i = 1
+    while (REPORTS / f"{k}.json").exists(): i += 1; k = f"{base}_{i}"
+    report.pdf(run, REPORTS / f"{k}.pdf", info, margin); report.excel(run, REPORTS / f"{k}.xlsx", info, margin)
+    (REPORTS / f"{k}.json").write_text(json.dumps(dict(run=n, title=run["case"]["title"], kind=run["case"].get("kind", "ring"), number=(info or {}).get("number", ""), author=(info or {}).get("author", ""), time=time.time())), encoding="utf-8"); return k
+
+
+def reports():
+    """Saved reports, newest first. Reports that older versions kept inside the run's folder are taken over once."""
+    for p in RUNS.glob("*/report/report.pdf"):
+        x = p.with_suffix(".xlsx"); c = read(p.parent.parent / "case.json") or {}; m = p.stat().st_mtime; k = f"{time.strftime('%Y-%m-%d_%H%M', time.localtime(m))}_{slug(c.get('title', p.parent.parent.name))}"
+        if x.exists() and not (REPORTS / f"{k}.json").exists(): shutil.copy2(p, REPORTS / f"{k}.pdf"); shutil.copy2(x, REPORTS / f"{k}.xlsx"); (REPORTS / f"{k}.json").write_text(json.dumps(dict(run=p.parent.parent.name, title=c.get("title", ""), kind=c.get("kind", "ring"), number="", author="", time=m)), encoding="utf-8")
+    out = [dict(read(p), id=p.stem, pdf=p.with_suffix(".pdf"), xlsx=p.with_suffix(".xlsx")) for p in REPORTS.glob("*.json") if read(p)]
+    return sorted((r for r in out if r["pdf"].exists() and r["xlsx"].exists()), key=lambda r: -r["time"])
+
+
+def remove_report(k): [(REPORTS / f"{k}{e}").unlink(missing_ok=True) for e in (".pdf", ".xlsx", ".json")]
+
+
+def open_file(p):
+    """Open a file or folder of the project with the computer's own program. The page runs on the same computer."""
+    if os.name == "nt": os.startfile(str(p))
+    else: subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def publish(blob_or_file):
-    """Put a 3D file where the page can fetch it; returns the address. Old copies are cleared."""
+    """Put a 3D file where the page can fetch it; returns the address. Old copies are cleared.
+    The ending is one that download managers do not know: a .bin file can be taken over and shown as a download."""
     b = Path(blob_or_file).read_bytes() if isinstance(blob_or_file, (str, Path)) else blob_or_file
-    n = hashlib.sha256(b).hexdigest()[:20] + ".bin"; p = DATA / n
+    n = hashlib.sha256(b).hexdigest()[:20] + ".ring3d"; p = DATA / n
     if not p.exists():
-        old = sorted(DATA.glob("*.bin"), key=lambda q: q.stat().st_mtime)[:-12]
+        old = sorted([*DATA.glob("*.ring3d"), *DATA.glob("*.bin")], key=lambda q: q.stat().st_mtime)[:-12]
         for q in old: q.unlink(missing_ok=True)
         p.write_bytes(b)
     else: os.utime(p)

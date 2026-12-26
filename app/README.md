@@ -7,7 +7,7 @@ Only the gear is heat treated: the tooth gap down to the tooth root. The steel b
 1. **Design**: set the gear, heating, quench and steel, or load a preset. "Hardening only" gives temperature, hardness and hardened depth. "Hardening and distortion" adds the size and shape changes and runs in the background. Inputs that do nothing with the chosen settings are not shown.
 2. **Result**: 3D view of the gear with hardness, heating replay and distortion. Hardening comes first, distortion has its own section.
 3. **Compare**: runs side by side.
-4. **Report**: PDF and Excel, with the evidence for every calculation. Pictures taken in the 3D view can be added.
+4. **Report**: PDF and Excel, with the evidence for every calculation. Pictures taken in the 3D view can be added. Every report is kept in `reports/`, also when its run is deleted; show, open or download it with one click.
 5. **Calibration**: load measured parts and fit the model. Until then every result says "uncalibrated, trend only".
 6. **Evidence**: the standard, paper or own assumption behind every calculation and reported number.
 
@@ -16,7 +16,9 @@ Only the gear is heat treated: the tooth gap down to the tooth root. The steel b
 - `presets/`: saved designs. `rings/`: measured parts.
 - `app/evidence.py`, `app/evidence_solver.json`: the entries of the Evidence page.
 - `app/section.py`: the section along the gear, from the scan start to the scan end, with the hardened length.
-- `app/drawing.py`: the dimensioned A3 drawing, made from the entered values.
+- `reports/`: saved reports. `drawings/`: drawings saved by SOLIDWORKS.
+- `app/drawing.py`: the dimensioned A3 drawing, made from the entered values, as PDF, DXF and SVG.
+- `app/solidworks.py`: has the SOLIDWORKS of this computer turn the DXF into an SLDDRW file. Without SOLIDWORKS the button stays off.
 - `app/viewer_src/`: source of the 3D view. To rebuild: `npm install`, then `npm run build`.
 
 ## How the ranges are made

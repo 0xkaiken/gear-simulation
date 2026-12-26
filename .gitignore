@@ -37,3 +37,9 @@ drawing.svg
 *.dxf
 *.step
 *.stp
+
+# Reports and drawings the app writes
+/reports/
+/drawings/
+*.slddrw
+*.SLDDRW

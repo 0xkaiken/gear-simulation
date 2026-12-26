@@ -19,32 +19,39 @@ def _name(s): return f"{f_(s)}:1" if s >= 1 else f"1:{f_(1 / s, 1)}"
 class Sheet:
     """A3 landscape page; one unit is 1 mm on paper."""
     def __init__(self):
+        self.k = 1.0                                       # scale of the view being drawn
         import matplotlib; matplotlib.use("Agg")
         from matplotlib.figure import Figure
+        self.ops, self.deep = [], 0                        # what was drawn, for the DXF file
         self.fig = Figure(figsize=(420 / 25.4, 297 / 25.4)); a = self.ax = self.fig.add_axes([0, 0, 1, 1]); a.set_xlim(0, 420); a.set_ylim(0, 297); a.axis("off"); self.box(10, 10, 400, 277, 2)
 
-    def line(self, x, y, w=.7, c=INK, ls="-", z=3): self.ax.plot(x, y, color=c, lw=w, ls=ls, zorder=z, solid_capstyle="round", solid_joinstyle="round", dash_capstyle="butt")
+    def note(self, *op):
+        """Remember a finished element; parts of a dimension or an arrow belong to it and are left out."""
+        if not self.deep: self.ops.append(op)
+
+    def line(self, x, y, w=.7, c=INK, ls="-", z=3): self.note("line", np.c_[x, y].astype(float), w, c, ls); self.ax.plot(x, y, color=c, lw=w, ls=ls, zorder=z, solid_capstyle="round", solid_joinstyle="round", dash_capstyle="butt")
     def box(self, x, y, w, h, lw=.7): self.line([x, x + w, x + w, x, x], [y, y, y + h, y + h, y], lw)
-    def text(self, x, y, t, s=8, **k): self.ax.text(x, y, t, fontsize=s, **{"color": INK, "va": "center", "zorder": 6, "bbox": dict(facecolor="white", edgecolor="none", pad=.2), **k})
+    def text(self, x, y, t, s=8, **k): self.note("text", x, y, t, s, k); self.ax.text(x, y, t, fontsize=s, **{"color": INK, "va": "center", "zorder": 6, "bbox": dict(facecolor="white", edgecolor="none", pad=.2), **k})
 
     def area(self, x, y, hatch=None, face="none", w=1.6, edge=INK, z=2):
         from matplotlib.patches import Polygon
+        self.note("area", np.c_[x, y].astype(float), hatch, face, w, edge)
         if hatch: self.ax.add_patch(Polygon(np.c_[x, y], closed=True, facecolor=face, edgecolor="#98a2ac", hatch=hatch, lw=0, zorder=z)); face = "none"
         self.ax.add_patch(Polygon(np.c_[x, y], closed=True, facecolor=face, edgecolor=edge, lw=w, zorder=z + .5, joinstyle="round"))
 
     def head(self, x, y, a, c=THIN):
-        u = np.array([np.cos(a), np.sin(a)]); n = np.array([-u[1], u[0]]); p = np.array([x, y]); q = np.stack([p, p - 2.6 * u + .45 * n, p - 2.6 * u - .45 * n]); self.ax.fill(q[:, 0], q[:, 1], color=c, lw=0, zorder=5)
+        self.note("head", x, y, a, c); u = np.array([np.cos(a), np.sin(a)]); n = np.array([-u[1], u[0]]); p = np.array([x, y]); q = np.stack([p, p - 2.6 * u + .45 * n, p - 2.6 * u - .45 * n]); self.ax.fill(q[:, 0], q[:, 1], color=c, lw=0, zorder=5)
 
     def dim(self, p, q, at, t, axis="x", c=THIN, out=1):
         """Dimension of p to q along x or y, with its line at the coordinate `at`; text over the line, or beside it where the space is too small."""
-        i = 0 if axis == "x" else 1; a, b = sorted((p, q), key=lambda v: v[i]); A, B = a[i], b[i]; o = 1 - i; put = lambda u, v: (u, v) if i == 0 else (v, u)
+        self.note("dim", p, q, at, t, i := 0 if axis == "x" else 1, c, self.k); self.deep += 1; a, b = sorted((p, q), key=lambda v: v[i]); A, B = a[i], b[i]; o = 1 - i; put = lambda u, v: (u, v) if i == 0 else (v, u)
         for v in (a, b):
             s = np.sign(at - v[o]) or 1; self.line(*zip(put(v[i], v[o] + s * .8), put(v[i], at + s * 1.5)), .45, c)
         wide = .52 * len(t) * 2.9 + 1; room = B - A; k = 0 if i == 0 else np.pi / 2; tight = room < 7
         ext = 5 if tight else 0; self.line(*zip(put(A - ext, at), put(B + ext, at)), .45, c); self.head(*put(A, at), k + (0 if tight else np.pi), c); self.head(*put(B, at), k + (np.pi if tight else 0), c)
         inside = wide < room; pos = (A + B) / 2 if inside else (B + ext + 1 + wide / 2 if out > 0 else A - ext - 1 - wide / 2)
         if not inside: e = (B + ext, pos + wide / 2) if out > 0 else (A - ext, pos - wide / 2); self.line(*zip(put(e[0], at), put(e[1], at)), .45, c)
-        self.text(*put(pos, at + (2 if i == 0 else -2)), t, ha="center", rotation=0 if i == 0 else 90, color=INK if c == THIN else c)
+        self.text(*put(pos, at + (2 if i == 0 else -2)), t, ha="center", rotation=0 if i == 0 else 90, color=INK if c == THIN else c); self.deep -= 1
 
     def leader(self, p, q, t, c=THIN, left=False):
         """Arrow at p, bend at q, text on a short line."""
@@ -61,7 +68,7 @@ def draw(ring_dict, title="", section=None, label="Nothing calculated yet", stee
     rot = lambda q, a: np.c_[q[:, 0] * np.cos(a) + q[:, 1] * np.sin(a), -q[:, 0] * np.sin(a) + q[:, 1] * np.cos(a)]
 
     # --- the whole gear, seen along its axis ---
-    edge = {"C": (r.Di / 2, "Shoulder"), "A": (r.De / 2, "Shoulder"), "De": (r.A / 2, "Body")}[kind]; out = max(tip, root, rim, edge[0] if kind != "De" else 0); k = _scale(2 * out, 2 * out, 128, 128); cx, cy = 84, 205; th = np.linspace(0, 2 * np.pi, 361); ring = lambda q, w, ls="-", c=INK: S.line(cx + k * q * np.sin(th), cy + k * q * np.cos(th), w, c, ls)
+    edge = {"C": (r.Di / 2, "Shoulder"), "A": (r.De / 2, "Shoulder"), "De": (r.A / 2, "Body")}[kind]; out = max(tip, root, rim, edge[0] if kind != "De" else 0); k = S.k = _scale(2 * out, 2 * out, 128, 128); cx, cy = 84, 205; th = np.linspace(0, 2 * np.pi, 361); ring = lambda q, w, ls="-", c=INK: S.line(cx + k * q * np.sin(th), cy + k * q * np.cos(th), w, c, ls)
     P = np.concatenate([rot(gap, i * al) for i in range(r.teeth)]); P = np.r_[P, P[:1]]; S.line(cx + k * P[:, 0], cy + k * P[:, 1], 1.1 if r.teeth < 120 else .7)
     ring(r.r_pitch, .5, (0, (12, 3, 2, 3)), THIN); ring(rim, 1.2); ring(edge[0], .9, (0, (5, 2.5)) if kind == "De" else "-")
     e = k * out + 5; S.line([cx - e, cx + e], [cy, cy], .5, THIN, (0, (14, 3, 2, 3))); S.line([cx, cx], [cy - e, cy + e], .5, THIN, (0, (14, 3, 2, 3)))
@@ -72,7 +79,7 @@ def draw(ring_dict, title="", section=None, label="Nothing calculated yet", stee
         for i, (q, t) in enumerate(lines): a = np.radians([38, 52, 66, 80, 97][i]); p = (cx + k * q * np.sin(a), cy + k * q * np.cos(a)); S.leader(p, (cx + k * out + 9, cy + 50 - 15 * i - (12 if i > 2 else 0)), f"⌀{f_(2 * q)}"); S.text(cx + k * out + 9.5, cy + 50 - 15 * i - (12 if i > 2 else 0) - 2.6, t, 6.5, color=THIN)
 
     # --- section along the axis ---
-    lo, hi = min(tip, root, rim, edge[0]), max(tip, root, rim, edge[0]); k = _scale(H, hi - lo, 72, 146); X = lambda q: 226 + k * (np.asarray(q, float) - H / 2); Y = lambda q: 176 + k * (np.asarray(q, float) - (hi + lo) / 2)
+    lo, hi = min(tip, root, rim, edge[0]), max(tip, root, rim, edge[0]); k = S.k = _scale(H, hi - lo, 72, 146); X = lambda q: 226 + k * (np.asarray(q, float) - H / 2); Y = lambda q: 176 + k * (np.asarray(q, float) - (hi + lo) / 2)
     if kind == "De": body = np.array([(0, root), (z1, root), (z1, edge[0]), (H, edge[0]), (H, rim), (0, rim)])
     elif kind == "C": body = np.array([(0, root), (z1, root), (z1, edge[0]), (H, edge[0]), (H, rim), (0, rim)])
     else: body = np.array([(0, edge[0]), (z0, edge[0]), (z0, root), (H, root), (H, rim), (0, rim)])
@@ -92,7 +99,7 @@ def draw(ring_dict, title="", section=None, label="Nothing calculated yet", stee
     S.title(float(X(H / 2)), max(top, back(2) if inn else far(2)) + 9, "Section A-A, along the gear", k); S.text(float(X(z0)), far(2), "Scan start", 6.5, color=THIN, ha="right"); S.text(float(X(z1)), far(2), "Scan end", 6.5, color=THIN, ha="left")
 
     # --- teeth, enlarged ---
-    w = 2.35 * al * r.r_pitch; dy = 2.25 * m + 1.3 * m; k = _scale(w, dy, 132, 66); cx, c0 = 92, 58; mean = r.r_pitch + s * .55 * m; X2 = lambda q: cx + k * q[:, 0]; Y2 = lambda q: c0 + k * (q[:, 1] - mean)
+    w = 2.35 * al * r.r_pitch; dy = 2.25 * m + 1.3 * m; k = S.k = _scale(w, dy, 132, 66); cx, c0 = 92, 58; mean = r.r_pitch + s * .55 * m; X2 = lambda q: cx + k * q[:, 0]; Y2 = lambda q: c0 + k * (q[:, 1] - mean)
     T = np.concatenate([rot(gap, i * al) for i in (-1, 0, 1)]); a = np.linspace(1.5 * al, -1.5 * al, 60); T = T[(abs(np.arctan2(T[:, 0], T[:, 1])) < 1.17 * al)]; rb = root + s * 1.25 * m; ends = np.arctan2(T[[0, -1], 0], T[[0, -1], 1]); a = np.linspace(ends[1], ends[0], 60); B = np.c_[rb * np.sin(a), rb * np.cos(a)]; O = np.r_[T, B]
     S.area(X2(O), Y2(O), "///", w=0); S.line(X2(T), Y2(T), 1.6); a = np.linspace(-1.2 * al, 1.2 * al, 60); C = np.c_[r.r_pitch * np.sin(a), r.r_pitch * np.cos(a)]; S.line(X2(C), Y2(C), .5, THIN, (0, (12, 3, 2, 3)))
     if section and section["zone"]:
@@ -116,7 +123,7 @@ def draw(ring_dict, title="", section=None, label="Nothing calculated yet", stee
     S.line([tx, 402], [yy, yy], .4, "#aeb7c0"); bx, by, bw, bh = 230, 10, 180, 47; S.box(bx, by, bw, bh, 1.4); S.line([bx, bx + bw], [by + 30] * 2); S.line([bx, bx + bw], [by + 15] * 2)
     for q in (60, 120): S.line([bx + q] * 2, [by, by + 15])
     cell = lambda a, b, h, t, z=9, **k: (S.text(a + 2, b + 11.5, h, 6.5, color=THIN), S.text(a + 2, b + 5, t, z, **k)); S.text(bx + 2, by + 43, "Design", 6.5, color=THIN); S.text(bx + 2, by + 35.5, title[:58], 13, weight="bold"); S.text(bx + 2, by + 25.5, NOTE, 7); S.text(bx + 2, by + 19.5, f"Result status: {label}", 7.5, weight="bold", color=RED)
-    cell(bx, by, "Steel", (steel or "not chosen")[:30]); cell(bx + 60, by, "Units, sheet", "mm, A3"); cell(bx + 120, by, "Date", time.strftime("%d.%m.%Y")); return S.fig
+    cell(bx, by, "Steel", (steel or "not chosen")[:30]); cell(bx + 60, by, "Units, sheet", "mm, A3"); cell(bx + 120, by, "Date", time.strftime("%d.%m.%Y")); S.fig.sheet = S; return S.fig
 
 
 def of_run(run, sec=None):
@@ -126,7 +133,52 @@ def of_run(run, sec=None):
     s = sec or section.load(run); s = dict(s, flank_depth=float(run["res"]["key"]["depth_flank"])); return draw(run["case"]["ring"], run["case"]["title"], s, label_note(run)[0], run["case"]["material"]["name"])
 
 
+def thin(p, tol=.004):
+    """Leave out points that lie within tol mm of the line between their neighbours."""
+    keep = np.zeros(len(p), bool); keep[[0, -1]] = True; todo = [(0, len(p) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2: continue
+        u = p[b] - p[a]; n = np.hypot(*u); v = p[a + 1:b] - p[a]; d = np.abs(u[0] * v[:, 1] - u[1] * v[:, 0]) / n if n > 1e-9 else np.hypot(*v.T); k = int(d.argmax())
+        if d[k] > tol: k += a + 1; keep[k] = True; todo += [(a, k), (k, b)]
+    return p[keep]
+
+
+LAYERS = {"OUTLINE": 7, "THIN": 8, "CENTRE": 1, "HATCH": 8, "DIMENSIONS": 5, "TEXT": 7, "HARDENED": 30}
+
+
+def dxf(S):
+    """The sheet as a DXF file: outlines, hatches, texts and real dimensions, each kind on its own layer.
+    One unit is 1 mm on the A3 sheet; the dimensions carry the scale of their view and so show the true size."""
+    import ezdxf
+    from ezdxf.enums import TextEntityAlignment as TA
+    d = ezdxf.new("R2010", setup=True); d.units = 4; m = d.modelspace(); cap = lambda pt: .254 * pt
+    for n, c in LAYERS.items(): d.layers.add(n, color=c, linetype="CENTER" if n == "CENTRE" else "CONTINUOUS")
+    d.header["$LTSCALE"] = .35; d.header["$DIMLFAC"] = 1.0;        # SOLIDWORKS scales the whole sheet by this header value
+    clean = lambda t: t.replace("⌀", "%%c").replace("°", "%%d"); weight = lambda w: min((13, 18, 25, 35, 50, 70), key=lambda q: abs(q - 25.4 / 72 * w * 100))
+    st = d.styles.add("SHEET", font="arial.ttf")
+    for op, *q in S.ops:
+        if op == "line":
+            p, w, c, ls = q; p = thin(p); lay = "HARDENED" if c == RED else "CENTRE" if ls != "-" and w <= .5 else "THIN" if w < .7 or c not in (INK,) else "OUTLINE"; m.add_lwpolyline(p, dxfattribs=dict(layer=lay, lineweight=weight(w), **(dict(linetype="DASHED") if ls != "-" and lay != "CENTRE" else {})))
+        elif op == "area":
+            p, hatch, face, w, edge = q; p = thin(p); red = edge == RED
+            if hatch: h = m.add_hatch(dxfattribs=dict(layer="HATCH")); h.set_pattern_fill("ANSI31", scale=1.0); h.paths.add_polyline_path(p, is_closed=True)
+            if face != "none": h = m.add_hatch(dxfattribs=dict(layer="HARDENED")); h.set_solid_fill(color=30); h.rgb = (243, 181, 143); h.paths.add_polyline_path(p, is_closed=True)
+            if w: m.add_lwpolyline(p, close=True, dxfattribs=dict(layer="HARDENED" if red else "OUTLINE", lineweight=weight(w)))
+        elif op == "head": x, y, a, c = q; u, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]); t = np.array([x, y]); m.add_solid([t, t - 2.6 * u + .45 * n, t - 2.6 * u - .45 * n], dxfattribs=dict(layer="DIMENSIONS"))
+        elif op == "text":
+            x, y, t, size, k = q; at = dict(center=TA.MIDDLE_CENTER, right=TA.MIDDLE_RIGHT).get(k.get("ha"), TA.MIDDLE_LEFT); m.add_text(clean(t), height=cap(size), rotation=k.get("rotation", 0), dxfattribs=dict(layer="HARDENED" if k.get("color") == RED else "TEXT", style="SHEET")).set_placement((x, y), align=at)
+        else:
+            a, b, at, t, i, c, k = q; size = abs(a[i] - b[i]) / k
+            try: true = abs(size - float(t)) < .006
+            except ValueError: true = False
+            m.add_linear_dim(base=(a[0], at) if i == 0 else (at, a[1]), p1=a, p2=b, angle=0 if i == 0 else 90, text="<>" if true else clean(t), dimstyle="EZDXF",
+                             override=dict(dimlfac=1 / k, dimscale=1, dimtxt=cap(8), dimasz=2.4, dimblk="", dimexe=1.5, dimexo=.8, dimgap=.7, dimdec=2, dimzin=8, dimtad=1, dimdsep=46, dimtxsty="SHEET", dimtix=0, dimclrd=30 if c == RED else 5, dimclre=30 if c == RED else 5, dimclrt=30 if c == RED else 7), dxfattribs=dict(layer="HARDENED" if c == RED else "DIMENSIONS")).render()
+    f = io.StringIO(); d.write(f); return f.getvalue().encode("utf-8")
+
+
 def save(fig, kind, dpi=150):
+    if kind == "dxf": return dxf(fig.sheet)
     import matplotlib
     b = io.BytesIO()
     with matplotlib.rc_context({"pdf.fonttype": 42, "svg.fonttype": "path", "hatch.linewidth": .5}): fig.savefig(b, format=kind, dpi=dpi)

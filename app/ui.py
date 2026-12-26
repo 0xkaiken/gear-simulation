@@ -1,10 +1,13 @@
 """Pieces shared by the pages: input fields, the 3D view, charts and the table of results."""
+import hashlib
 import json
+import time
 from pathlib import Path
 import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
+import solidworks
 import store
 
 LABEL_LONG = "Uncalibrated, trend only"
@@ -41,9 +44,23 @@ def run_sheet(folder, stamp, kind="png", dpi=130):
     return drawing.save(drawing.of_run(store.load(Path(folder).name)), kind, dpi)
 
 
+FORMATS = {"pdf": ("PDF", "A3 sheet for viewing and printing"), "dxf": ("DXF", "Opens in SOLIDWORKS, AutoCAD and other CAD programs, with real dimensions and layers"), "svg": ("SVG", "Picture that stays sharp at any size")}
+
+
 def show_sheet(make, name, key):
-    st.image(make("png", 130), width="stretch"); c = st.columns([1.5, 1.3, 1.2])
-    c[0].download_button("Download PDF (A3)", make("pdf", 150), f"{name}_drawing.pdf", key=key + "p", width="stretch", icon=":material/download:", on_click="ignore"); c[1].download_button("Download SVG", make("svg", 150), f"{name}_drawing.svg", key=key + "s", width="stretch", icon=":material/download:", on_click="ignore")
+    """The drawing with its files. Nothing is made or downloaded before a button is pressed."""
+    pic = make("png", 130); st.image(pic, width="stretch"); c = st.columns(4); S = st.session_state; have = solidworks.installed(); mark = hashlib.sha256(pic).hexdigest(); done = S.get("slddrw", {}).get(mark)
+    for q, (k, (t, h)) in zip(c, FORMATS.items()): q.download_button(t, lambda k=k: make(k, 150), f"{name}_drawing.{k}", key=key + k, width="stretch", icon=":material/download:", on_click="ignore", help=h)
+    if done and done.exists():
+        c[3].download_button("SLDDRW", done.read_bytes, done.name, key=key + "sld", width="stretch", icon=":material/download:", on_click="ignore", help="SOLIDWORKS drawing"); a, b = st.columns([3, 1], vertical_alignment="center"); a.caption(f"The SOLIDWORKS drawing is ready and also kept in the folder “drawings” as {done.name}.")
+        if b.button("Open in SOLIDWORKS", key=key + "open", width="stretch"): store.open_file(done)
+    elif c[3].button("Make SLDDRW", key=key + "make", width="stretch", disabled=not have, help="SOLIDWORKS on this computer writes the file. This can take a few minutes when SOLIDWORKS is closed." if have else "Needs SOLIDWORKS on this computer"):
+        try:
+            with st.spinner("SOLIDWORKS is making the drawing"): x = solidworks.convert(make("dxf", 150))
+            store.DRAWINGS.mkdir(exist_ok=True); f = store.DRAWINGS / f"{time.strftime('%Y-%m-%d_%H%M%S')}_{name}.SLDDRW"; f.write_bytes(x); S.setdefault("slddrw", {})[mark] = f
+        except RuntimeError as e: st.error(f"No SLDDRW was made. {e} The DXF file opens in SOLIDWORKS as well.")
+        else: st.rerun()
+    if not have: st.caption("SOLIDWORKS was not found on this computer, and only SOLIDWORKS can write an SLDDRW file. The DXF file opens in SOLIDWORKS on another computer and can be saved there as SLDDRW.")
 
 
 def dims_of(run, rows):

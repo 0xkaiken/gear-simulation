@@ -10,7 +10,7 @@ if not exist ".venv\Scripts\python.exe" (
   echo First start: installing. This can take several minutes.
   py -3 -m venv .venv
 )
-".venv\Scripts\python.exe" -c "import ringsim, pypardiso, streamlit, altair, reportlab, openpyxl, pypdfium2" >nul 2>nul
+".venv\Scripts\python.exe" -c "import ringsim, pypardiso, streamlit, altair, reportlab, openpyxl, pypdfium2, ezdxf, win32com.client" >nul 2>nul
 if errorlevel 1 (
   echo Installing missing packages. This is needed once.
   ".venv\Scripts\python.exe" -m pip install -e . -r app\requirements.txt

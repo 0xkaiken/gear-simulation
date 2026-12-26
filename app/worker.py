@@ -55,7 +55,7 @@ def run(folder):
             tell(.49, "Second gap: heating and quench"); r2 = D.simulate(ring, mat, pr, dt=m["dt"], mesh=gm, record=rec[1], state0=state, progress=lambda f: tell(.49 + .46*f)); tell(.96, "Hardened depth")
             kp, series = heat_summary(r1, lim); res.update(key=kp, warnings=list(r1.warnings), nodes=int(gm.p.shape[1]), quality=gm.info.get("quality")); blob = fields.from_gear(r1, r2, rec, setup.order)
         else:
-            names = {0: "First gap: heating and quench", .15: "First gap: stress", .4: "Second gap: heating and quench", .55: "Second gap: stress", .8: "Whole gear: response to every gap", 1.0: "Whole gear: measuring"}
+            names = {0: "First gap: heating and quench", .15: "First gap: stress", .4: "Second gap: heating and quench", .55: "Second gap: stress", .8: "Whole gear: response to every gap", .98: "Repeating with the stress left by earlier gaps", 1.0: "Whole gear: measuring"}
             old = D.simulate; base = [.02]
 
             def simulate(*a, **k):                        # fine progress inside the two heat runs

@@ -1,5 +1,5 @@
 """Interface: packed 3D fields, ranges, queue, reports, and every page opens without an error."""
-import json, sys, time
+import json, os, shutil, sys, time
 from pathlib import Path
 import numpy as np
 import pytest
@@ -72,6 +72,24 @@ def test_reports(run, tmp_path):
     import openpyxl, pypdfium2
     d = pypdfium2.PdfDocument(tmp_path / "r.pdf"); t = "".join(d[i].get_textpage().get_text_range() for i in range(len(d))); assert "Uncalibrated, trend only" in t and "Şöğüt" in t and "unverified" in t; d.close()
     w = openpyxl.load_workbook(tmp_path / "r.xlsx"); assert all("ncalibrated" in s["A2"].value for s in w); assert w["Distortion"]["C5"].value == pytest.approx(run["res"]["rows"][0]["value"]); assert w["Allowance"]["C7"].value == "=B7*$B$3"
+
+
+def test_saved_reports(run, tmp_path, monkeypatch):
+    """Every report is kept, two in one minute as well, also without its run; an older version's report is taken over once."""
+    monkeypatch.setattr(store, "REPORTS", tmp_path / "reports"); store.REPORTS.mkdir(); monkeypatch.setattr(store, "RUNS", tmp_path / "runs"); shutil.copytree(run["folder"], tmp_path / "runs" / "x"); a, b = store.save_report("x", dict(number="7")), store.save_report("x"); assert a != b
+    old = tmp_path / "runs" / "x" / "report"; old.mkdir(exist_ok=True); [(old / f"report.{e}").write_bytes(b"old") for e in ("pdf", "xlsx")]; os.utime(old / "report.pdf", (1e9, 1e9)); assert len(store.reports()) == 3 and len(store.reports()) == 3
+    shutil.rmtree(tmp_path / "runs" / "x"); r = store.reports(); assert len(r) == 3 and {q["number"] for q in r} == {"7", ""} and r[-1]["pdf"].read_bytes() == b"old"; store.remove_report(a); assert len(store.reports()) == 2
+
+
+def test_drawing_as_dxf(run):
+    """The DXF file is valid and its dimensions show the sizes of the ring."""
+    import ezdxf, io
+    d = ezdxf.read(io.StringIO(drawing.save(drawing.of_run(run), "dxf").decode())); a = d.audit(); assert not a.errors and not a.fixes and d.header["$DIMLFAC"] == 1; q = run["case"]["ring"]; got = [round(e.get_measurement() * e.override().get("dimlfac"), 2) for e in d.modelspace().query("DIMENSION")]
+    assert all(any(abs(g - w) < .01 for g in got) for w in (q["Hi"], q["Hi"] - q["flange"], q["flange"])), got; assert any("Uncalibrated, trend only" in e.dxf.text for e in d.modelspace().query("TEXT"))
+
+
+def test_viewer_file_is_no_download(run):
+    assert store.publish(run["folder"] / "view.bin").endswith(".ring3d")
 
 
 def test_bad_input_is_reported(tmp_path):
